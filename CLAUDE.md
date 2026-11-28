@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Règles de travail
 
 - Démarche détaillée (définition de « terminé », décisions, protocole de run) : `docs/METHODOLOGIE.md`.
+- Invariants à préserver (dont l'invariant non négociable : aucun paiement commité ne perd son courriel sans trace) : `docs/INVARIANTS.md`.
 - Registre des décisions de conception (avec les options écartées) : `docs/DECISIONS_DE_CONCEPTION.md`. Toute nouvelle décision ou tout nouveau choix d'implémentation y est ajouté.
 - Inspecte d'abord le dépôt. Ce fichier décrit la cible, pas forcément ce qui existe déjà (voir « État actuel »).
 - Je monte le projet moi-même, en local, avec Docker Compose. Explique les commandes et les choix.
@@ -278,5 +279,6 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 
 - Valeurs du relay (intervalle, lot) et de la rétention (`BULL_KEEP_JOBS`) : le principe est tranché.
 - Valeurs de la politique de retry (le principe est tranché : voir `docs/DECISIONS_DE_CONCEPTION.md`, D05).
+- Contraintes de schéma pour les invariants L4 et L7 (`UNIQUE (aggregate_id, type)`, `CHECK` sur `status`) : voir `docs/INVARIANTS.md`, section 4.
 - Façon de jouer E06 : crash du relay seul (pas de doublon, constat C01) ou avec une rétention courte.
 - Volume, durées de panne, répétitions, hypothèses, critères de complexité.
