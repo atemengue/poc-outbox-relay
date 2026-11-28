@@ -1,0 +1,210 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+# POC Outbox + Relay + BullMQ
+
+## Règles de travail
+
+- Inspecte d'abord le dépôt. Ce fichier décrit la cible, pas forcément ce qui existe déjà (voir « État actuel »).
+- Je monte le projet moi-même, en local, avec Docker Compose. Explique les commandes et les choix.
+- Avance **une étape à la fois** (voir « Ordre de construction »), puis vérifie avec `npm run typecheck` et un test manuel.
+- Documente la compréhension du POC (dans `docs/`) au fil de l'implémentation.
+- Ne tranche pas seul un point de « Décisions ouvertes » : propose les options et demande.
+- N'invente aucun résultat ni seuil. Une valeur non fixée s'écrit « à calibrer ».
+
+## État actuel du dépôt
+
+Squelette seulement : `package.json`, `tsconfig.json`, `.env.example`, `.gitignore` et les dossiers de l'arborescence cible (vides, avec `.gitkeep`). Aucune étape de l'« Ordre de construction » n'est commencée. Mets cette section à jour à chaque étape terminée.
+
+Versions installées à vérifier par rapport à la cible : `bullmq` 6.x (la stack ci-dessous dit BullMQ 5), `ioredis` 6.x, `typescript` 7.x, Node 24.
+
+## Problème
+
+Plateforme e-learning sur un seul VPS. Un webhook de paiement enregistre l'achat et ouvre l'accès au cours, puis un courriel de confirmation part vers un service tiers. Si le tiers est en panne et que l'erreur est absorbée, le courriel est perdu sans trace.
+
+Contraintes : instance unique, ressources limitées, développeur solo ou petite équipe, pas de rôle SRE.
+
+## Objectif
+
+Mesurer, selon le mécanisme de livraison : la fiabilité, le temps de récupération, la consommation de ressources (CPU, mémoire, stockage, charge PostgreSQL) et la complexité (critères figés **avant** l'expérience).
+
+Angle : le livrable 1 opposait Outbox et BullMQ. Le professeur juge ce sujet mal formulé, car l'Outbox résout déjà le problème. L'intérêt est la **combinaison** Outbox + BullMQ (config D) : qu'apporte-t-elle, et à quel coût ?
+
+## Les 4 configurations (`DELIVERY_MODE`)
+
+| Config | Valeur | Flux |
+|---|---|---|
+| A (baseline) | `fire_and_forget` | Commit, puis appel direct au tiers. Aucun retry, échec silencieux. |
+| B | `outbox` | `payments` + `outbox` dans **la même transaction**. Un worker en polling (`FOR UPDATE SKIP LOCKED`) envoie, puis `sent` ou `attempts + 1`. |
+| C | `bullmq` | Commit, puis `queue.add()` avec retry et backoff. Redis indisponible à ce moment = perte. |
+| D | `outbox_relay_bullmq` | Même transaction que B. Le relay lit les `pending`, fait `queue.add(..., { jobId: outbox.id })`, marque `published`. Le worker envoie, puis marque `sent`. |
+
+Un seul code applicatif. **Seul le mécanisme de livraison change** entre les configs (stratégie choisie dans `src/delivery/`). Les faiblesses de A et C sont voulues : ne les corrige pas.
+
+## Stack
+
+Node.js + TypeScript (ESM, `strict`), exécuté avec `tsx` (pas d'étape de build). PostgreSQL, Redis 7, BullMQ 5, `ioredis`, `pg`, `prom-client`, Docker Compose, k6. Aucun framework HTTP prévu (en ajouter un se discute).
+
+Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé par `module: nodenext`.
+
+## Commandes
+
+- `npm start` : `tsx src/main.ts` (le rôle est choisi par `ROLE`, voir « Lancer »)
+- `npm run typecheck` : `tsc --noEmit`, seule vérification automatique
+- Pas de tests automatisés : `npm test` est le placeholder npm et échoue toujours.
+
+## Arborescence cible
+
+```
+poc-outbox-relay/
+├── docker-compose.yml
+├── .env.example
+├── package.json
+├── tsconfig.json
+├── migrations/            # SQL, monté dans /docker-entrypoint-initdb.d
+├── src/
+│   ├── main.ts            # démarre le processus selon ROLE
+│   ├── config.ts          # variables d'environnement validées
+│   ├── db.ts
+│   ├── api/               # POST /webhooks/payment
+│   ├── domain/            # transaction métier
+│   ├── delivery/          # stratégie selon DELIVERY_MODE
+│   ├── relay/             # config D
+│   ├── worker/            # workers outbox et BullMQ
+│   ├── mail/              # client HTTP vers le tiers
+│   ├── mock-mail/         # faux service tiers
+│   └── analysis/          # réconciliation et rapports
+├── load/webhook.js        # k6 (RATE, DURATION)
+├── infra/
+├── docs/                  # POC_CANVAS.md, EXPERIMENTS.md, ADR.md
+└── results/               # un dossier par run
+```
+
+## Modèle de données
+
+```sql
+CREATE TABLE payments (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL,
+  course_id UUID NOT NULL,
+  amount_cents INT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE outbox (
+  id UUID PRIMARY KEY,
+  aggregate_id UUID NOT NULL,              -- payments.id
+  type TEXT NOT NULL,                      -- 'payment_confirmation_email'
+  payload JSONB NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',  -- pending | published | sent | failed
+  attempts INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  published_at TIMESTAMPTZ,
+  sent_at TIMESTAMPTZ
+);
+CREATE INDEX ON outbox (status, created_at);
+
+CREATE TABLE processed_messages (
+  message_id UUID PRIMARY KEY,
+  processed_at TIMESTAMPTZ DEFAULT now()
+);
+```
+
+La migration ne s'applique qu'à la première initialisation : `docker compose down -v && docker compose up -d`.
+
+## Environnement
+
+Voir `.env.example` :
+
+```
+DELIVERY_MODE=outbox_relay_bullmq
+DATABASE_URL=postgres://poc:poc@localhost:5432/poc
+REDIS_URL=redis://localhost:6379
+MAIL_URL=http://localhost:4000
+PORT=3000
+```
+
+Limites des conteneurs : PostgreSQL 1 CPU / 512 Mo ; Redis 0,5 CPU / 256 Mo. La persistance Redis se règle par `REDIS_ARGS` (défaut `--appendonly no`).
+
+## Lancer (un terminal par processus)
+
+```bash
+docker compose up -d
+export $(grep -v '^#' .env | sed 's/ *#.*//' | xargs)
+
+ROLE=mock-mail     npx tsx src/main.ts   # port 4000
+ROLE=api           npx tsx src/main.ts   # port 3000
+ROLE=relay         npx tsx src/main.ts   # mode D
+ROLE=outbox-worker npx tsx src/main.ts   # mode B
+ROLE=bull-worker   npx tsx src/main.ts   # modes C et D
+```
+
+## Interfaces attendues
+
+```bash
+curl -X POST localhost:3000/webhooks/payment -H 'content-type: application/json' \
+  -d '{"paymentId":"'$(uuidgen)'","userId":"'$(uuidgen)'","courseId":"'$(uuidgen)'","amountCents":7900}'
+
+curl localhost:4000/admin/receptions
+curl -X POST localhost:4000/admin/chaos -d '{"downForS":60}'   # panne du tiers
+curl -X POST localhost:4000/admin/reset
+k6 run -e RATE=50 -e DURATION=60s load/webhook.js              # valeurs d'exemple
+```
+
+Remise à zéro entre deux runs :
+
+```bash
+curl -X POST localhost:4000/admin/reset
+docker compose exec postgres psql -U poc -d poc -c 'TRUNCATE payments, outbox, processed_messages'
+docker compose exec redis redis-cli FLUSHALL
+```
+
+## Mesures
+
+Le **mock-mail est la source de vérité** de la livraison : il journalise chaque réception avec l'id du message, doublons compris (il ne déduplique pas).
+
+Par run : messages créés, livrés, perdus, dupliqués ; délai de bout en bout (p50/p95/p99) ; temps de rattrapage après panne ; CPU, mémoire, stockage, écritures PostgreSQL, mémoire Redis.
+
+## Expériences
+
+| ID | Scénario | Configs |
+|---|---|---|
+| E01 | Charge nominale sans panne | A, B, C, D |
+| E02 | Panne du tiers | A, B, C, D |
+| E03 | Crash de l'API entre commit et envoi | A, B, C, D |
+| E04 | Arrêt ou redémarrage de Redis | C, D |
+| E05 | Arrêt puis reprise du relay | D |
+| E06 | Crash du relay entre enqueue et marquage | D, avec et sans idempotence |
+| E07 | Charge élevée | B, C, D |
+
+Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille de complexité à écrire dans `docs/POC_CANVAS.md` **avant le premier run officiel**.
+
+## Ordre de construction
+
+1. Compose (PostgreSQL, Redis) et migration.
+2. `config.ts`, `db.ts`, puis mock-mail.
+3. Config A et réconciliation : prouver que le banc détecte les pertes.
+4. Config B.
+5. Config C.
+6. Config D (relay et worker idempotent).
+7. Observabilité et scripts de panne.
+8. k6, campagne, analyse, ADR.
+
+## Points de vigilance
+
+- La déduplication par `jobId` ne vaut que tant que le job existe dans Redis (attention à `removeOnComplete`). Elle ne remplace pas l'idempotence du worker.
+- Un crash entre l'envoi et l'insertion dans `processed_messages` peut encore produire un doublon : livraison **au moins une fois**, à mesurer.
+- En D, une ligne `published` dont le job disparaît de Redis ne sera pas reprise si le relay ne lit que `pending`.
+- Workers BullMQ : `maxRetriesPerRequest: null` sur la connexion ; Redis en `noeviction`.
+- Redis coupé : `ioredis` peut mettre les commandes en attente au lieu d'échouer. Rendre ce comportement explicite (surtout en C).
+- Mettre un timeout sur l'appel au tiers, en particulier quand une ligne est verrouillée (B).
+
+## Décisions ouvertes
+
+- Relay en polling ou `LISTEN/NOTIFY` ; intervalle et taille de lot.
+- Idempotence : `processed_messages` + `jobId`, ou `jobId` seul.
+- Politique de retry, backoff, nombre maximal de tentatives, passage à `failed`. Comment rendre B, C et D comparables.
+- Reprise en D après perte de données Redis : persistance AOF ou republication depuis l'outbox.
+- Contrat HTTP entre `mailClient` et le mock.
+- Volume, durées de panne, répétitions, hypothèses, critères de complexité.
