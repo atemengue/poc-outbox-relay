@@ -16,11 +16,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## État actuel du dépôt
 
-Étapes 1, 2 et 3 faites :
+Étapes 1 à 4 faites :
 - `docker-compose.yml` (PostgreSQL 16, Redis 7 en `noeviction`, limites CPU/mémoire, healthchecks) et `migrations/001_init.sql`.
 - `src/config.ts` (validation, arrêt avec message clair), `src/db.ts` (pool + `withTransaction`), `src/http.ts` (helpers `node:http`), `src/mock-mail/server.ts`.
-- `src/main.ts` : rôles `mock-mail`, `api`, `reconcile` branchés ; `relay`, `outbox-worker`, `bull-worker` pas encore.
-- Config A : `src/api/server.ts`, `src/domain/payment.ts`, `src/delivery/` (seul `fire_and_forget` existe), `src/mail/client.ts`, `src/analysis/reconcile.ts`.
+- `src/main.ts` : rôles `mock-mail`, `api`, `reconcile`, `outbox-worker` branchés ; `relay`, `bull-worker` pas encore.
+- Config A : `src/api/server.ts`, `src/domain/payment.ts`, `src/delivery/fire-and-forget.ts`, `src/mail/client.ts`, `src/analysis/reconcile.ts`.
+- Config B : `src/delivery/outbox.ts` (`insertOutbox`, réutilisé en D), `src/worker/outbox-worker.ts`, `src/worker/retry.ts` (politique commune B/C/D), `migrations/002_outbox_next_attempt.sql`.
+- Scripts de preuve : `infra/check-step{1,3,4}.sh`, fonctions communes dans `infra/lib.sh`.
 
 Architecture de la livraison : `recordPayment()` (domain) écrit `payments` dans une transaction et appelle une `DeliveryStrategy` à deux points d'extension, `inTransaction(client, payment)` (B, D : insert outbox) et `afterCommit(payment)` (A : appel direct ; C : `queue.add`). Une nouvelle config = une nouvelle stratégie dans `src/delivery/`, enregistrée dans `getDeliveryStrategy()`.
 
@@ -66,6 +68,7 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
 - Pas de tests automatisés : `npm test` est le placeholder npm et échoue toujours.
 - `ROLE=reconcile npx tsx src/main.ts [--json]` : réconciliation base ↔ mock-mail (créés, livrés, perdus, doublons, délais). Nécessite le mock-mail lancé.
 - `./infra/check-step3.sh [N]` : preuve que le banc détecte les pertes de A (lance mock + API, panne au milieu). **Vide les tables et le journal du mock.**
+- `./infra/check-step4.sh [N]` : preuve de B (rattrapage sans perte avec 2 workers, passage à `failed`). **Vide aussi les tables.**
 - `./infra/check-step1.sh` : vérifie la stack (healthy, limites, schéma, config Redis, ports hôtes). Sortie non nulle en cas d'échec.
 - `docker compose --profile tools up -d` : ajoute Adminer (http://localhost:8080, serveur `postgres`, `poc`/`poc`/`poc`). Hors mesures : l'arrêter pendant les runs (`docker compose stop adminer`).
 
@@ -120,13 +123,19 @@ CREATE TABLE outbox (
 );
 CREATE INDEX ON outbox (status, created_at);
 
+-- 002 : backoff en B (prochaine tentative au plus tôt)
+ALTER TABLE outbox ADD COLUMN next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now();
+CREATE INDEX ON outbox (status, next_attempt_at);
+
 CREATE TABLE processed_messages (
   message_id UUID PRIMARY KEY,
   processed_at TIMESTAMPTZ DEFAULT now()
 );
 ```
 
-La migration ne s'applique qu'à la première initialisation : `docker compose down -v && docker compose up -d`.
+Les migrations ne s'appliquent qu'à la première initialisation : `docker compose down -v && docker compose up -d`. Pour appliquer une nouvelle migration sur une base existante : `docker compose exec -T postgres psql -U poc -d poc < migrations/<fichier>.sql`.
+
+`outbox.attempts` compte les **échecs**. Une ligne passe `failed` après `RETRY_MAX_ATTEMPTS` échecs ; une ligne `failed` compte comme perdue.
 
 ## Environnement
 
@@ -137,8 +146,12 @@ DELIVERY_MODE=outbox_relay_bullmq
 DATABASE_URL=postgres://poc:poc@localhost:5432/poc
 REDIS_URL=redis://localhost:6379
 MAIL_URL=http://localhost:4000
-MAIL_TIMEOUT_MS=2000   # provisoire, à calibrer
+MAIL_TIMEOUT_MS=2000          # provisoire, à calibrer
 PORT=3000
+OUTBOX_POLL_INTERVAL_MS=500   # worker B, provisoire
+OUTBOX_BATCH_SIZE=10          # worker B, provisoire
+RETRY_MAX_ATTEMPTS=10         # B, C, D, provisoire
+RETRY_BACKOFF_BASE_MS=1000    # B, C, D : base, 2×base, 4×base…, provisoire
 ```
 
 Limites des conteneurs : PostgreSQL 1 CPU / 512 Mo ; Redis 0,5 CPU / 256 Mo. La persistance Redis se règle par `REDIS_ARGS` (défaut `--appendonly no`).
@@ -225,11 +238,13 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Décision : pas de `--maxmemory` sur Redis. `noeviction` reste donc inactif, et à 256 Mo le conteneur est tué par Docker (OOM kill) au lieu de refuser les écritures. Ce cas est mesuré comme un crash de Redis (pertinent pour E07).
 - Redis coupé : `ioredis` peut mettre les commandes en attente au lieu d'échouer. Rendre ce comportement explicite (surtout en C).
 - Mettre un timeout sur l'appel au tiers, en particulier quand une ligne est verrouillée (B).
+- En B, un lot est une seule transaction : un crash du worker avant le COMMIT renvoie toutes les lignes déjà envoyées du lot (jusqu'à `OUTBOX_BATCH_SIZE` doublons). À mesurer (E03-like côté worker).
+- `ROLE=outbox-worker` refuse de démarrer hors `DELIVERY_MODE=outbox` : en D, c'est le relay qui lit les `pending`.
 
 ## Décisions ouvertes
 
 - Relay en polling ou `LISTEN/NOTIFY` ; intervalle et taille de lot.
 - Idempotence : `processed_messages` + `jobId`, ou `jobId` seul.
-- Politique de retry, backoff, nombre maximal de tentatives, passage à `failed`. Comment rendre B, C et D comparables.
+- Valeurs de la politique de retry (le principe est tranché : voir `docs/METHODOLOGIE.md`).
 - Reprise en D après perte de données Redis : persistance AOF ou republication depuis l'outbox.
 - Volume, durées de panne, répétitions, hypothèses, critères de complexité.

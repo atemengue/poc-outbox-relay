@@ -27,6 +27,14 @@ export interface Config {
   mailUrl: string;
   /** Timeout de l'appel au tiers. Valeur provisoire, à calibrer. */
   mailTimeoutMs: number;
+  /** Worker B : pause entre deux lectures de l'outbox quand il n'y a rien à faire. Provisoire. */
+  outboxPollIntervalMs: number;
+  /** Worker B : lignes verrouillées et envoyées par transaction. Provisoire. */
+  outboxBatchSize: number;
+  /** Tentatives au total avant `failed` (B, C, D). Provisoire. */
+  retryMaxAttempts: number;
+  /** Délai avant le 2e essai ; doublé à chaque échec (B, C, D). Provisoire. */
+  retryBackoffBaseMs: number;
   /** Port HTTP de l'API (PORT). */
   apiPort: number;
   /** Port HTTP du mock-mail, déduit de MAIL_URL pour éviter deux sources. */
@@ -84,6 +92,10 @@ function load(): Config {
     redisUrl: url('REDIS_URL').toString(),
     mailUrl: mailUrl.toString().replace(/\/$/, ''),
     mailTimeoutMs: positiveInt('MAIL_TIMEOUT_MS'),
+    outboxPollIntervalMs: positiveInt('OUTBOX_POLL_INTERVAL_MS'),
+    outboxBatchSize: positiveInt('OUTBOX_BATCH_SIZE'),
+    retryMaxAttempts: positiveInt('RETRY_MAX_ATTEMPTS'),
+    retryBackoffBaseMs: positiveInt('RETRY_BACKOFF_BASE_MS'),
     apiPort: port('PORT', required('PORT')),
     mockMailPort: port('MAIL_URL', mailUrl.port || (mailUrl.protocol === 'https:' ? '443' : '80')),
   };

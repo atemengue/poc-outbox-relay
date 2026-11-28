@@ -20,8 +20,11 @@ async function start(): Promise<void> {
       const { runReconcile } = await import('./analysis/reconcile.js');
       return runReconcile(process.argv.slice(2));
     }
+    case 'outbox-worker': {
+      const { startOutboxWorker } = await import('./worker/outbox-worker.js');
+      return startOutboxWorker();
+    }
     case 'relay':
-    case 'outbox-worker':
     case 'bull-worker':
       throw new Error(`ROLE=${config.role} pas encore implémenté`);
   }

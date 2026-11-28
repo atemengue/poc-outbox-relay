@@ -44,10 +44,11 @@ L'envoi réel se fait **après**, par un autre processus (le worker en B, le rel
 | Colonne | Rôle |
 |---|---|
 | `status` | État d'avancement : `pending`, `published` (config D uniquement), `sent`, `failed` |
-| `attempts` | Nombre d'essais, pour décider quand abandonner (`failed`). La politique de retry est une décision ouverte. |
+| `attempts` | Nombre d'échecs. Après `RETRY_MAX_ATTEMPTS` échecs, la ligne passe `failed` et n'est plus retentée. |
+| `next_attempt_at` | Prochaine tentative au plus tôt (migration 002). Après un échec, elle est repoussée selon le backoff exponentiel, le même que BullMQ en C/D. |
 | `aggregate_id` | Le paiement concerné. C'est le lien avec la clé de réconciliation, `paymentId`. |
 | `published_at`, `sent_at` | Horodatages qui permettent de mesurer les délais |
-| Index `(status, created_at)` | Le worker cherche sans cesse « les plus anciennes lignes `pending` ». Sans cet index, chaque recherche parcourrait toute la table. |
+| Index `(status, next_attempt_at)` | Le worker cherche sans cesse « les lignes `pending` dont la prochaine tentative est due ». Sans cet index, chaque recherche parcourrait toute la table. |
 
 ## Le prix à payer
 

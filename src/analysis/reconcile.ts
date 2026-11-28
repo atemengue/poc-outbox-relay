@@ -22,6 +22,8 @@ export interface ReconcileReport {
   unknownReceptions: number;
   /** Requêtes refusées en 503 par le mock (diagnostic). */
   mockRejected: number;
+  /** Lignes outbox par statut (vide en A et C). Distingue « perdu » de « pas encore livré ». */
+  outbox: Record<string, number>;
   latencyMs: { p50: number | null; p95: number | null; p99: number | null; max: number | null };
   lostPaymentIds: string[];
 }
@@ -44,6 +46,11 @@ export async function reconcile(): Promise<ReconcileReport> {
     'SELECT id, created_at FROM payments',
   );
   const createdAt = new Map(rows.map((r) => [r.id, r.created_at.getTime()]));
+
+  const statusRows = await pool.query<{ status: string; n: number }>(
+    'SELECT status, count(*)::int AS n FROM outbox GROUP BY status ORDER BY status',
+  );
+  const outbox = Object.fromEntries(statusRows.rows.map((r) => [r.status, r.n]));
 
   const firstReception = new Map<string, number>();
   const receptionCount = new Map<string, number>();
@@ -79,6 +86,7 @@ export async function reconcile(): Promise<ReconcileReport> {
     extraReceptions,
     unknownReceptions,
     mockRejected: mock.rejected,
+    outbox,
     latencyMs: {
       p50: percentile(latencies, 50),
       p95: percentile(latencies, 95),
@@ -97,6 +105,8 @@ function printReport(r: ReconcileReport): void {
   console.log(`Paiements dupliqués       ${r.duplicatedPayments} (${r.extraReceptions} réception(s) en trop)`);
   console.log(`Réceptions inconnues      ${r.unknownReceptions}`);
   console.log(`Refus 503 du mock         ${r.mockRejected}`);
+  const statuses = Object.entries(r.outbox).map(([s, n]) => `${s} ${n}`).join(', ');
+  console.log(`Outbox par statut         ${statuses || '-'}`);
   console.log(`Délai p50 / p95 / p99     ${ms(r.latencyMs.p50)} / ${ms(r.latencyMs.p95)} / ${ms(r.latencyMs.p99)} (max ${ms(r.latencyMs.max)})`);
 }
 

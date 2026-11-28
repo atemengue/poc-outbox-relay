@@ -19,7 +19,7 @@ On suit l'« Ordre de construction » de `CLAUDE.md`, **une étape à la fois**.
 | 1 | Compose et migration | Conteneurs `healthy`, tables créées, limites appliquées |
 | 2 | `config.ts`, `db.ts`, mock-mail | Le mock reçoit et journalise, `admin/chaos` et `admin/reset` répondent |
 | 3 | Config A et réconciliation | Le banc **détecte** les pertes de A pendant une panne du tiers (`infra/check-step3.sh`) |
-| 4 | Config B | |
+| 4 | Config B | 0 perte après une panne du tiers (2 workers, 0 doublon) ; passage à `failed` quand la panne dépasse les tentatives (`infra/check-step4.sh`) |
 | 5 | Config C | |
 | 6 | Config D (relay et worker idempotent) | |
 | 7 | Observabilité et scripts de panne | |
@@ -53,6 +53,10 @@ L'étape 3 sert de garde-fou : si le banc ne voit pas les pertes de la baseline,
 | 2026-11-28 | Panne du tiers : 503 immédiat | Échec rapide et déterministe. Le timeout de `mailClient` n'est pas exercé par la panne : il faut le tester à part si besoin. |
 | 2026-11-28 | Config A : l'API attend l'appel au tiers avant de répondre 200 | Implémentation naïve typique. La latence du tiers (jusqu'au timeout) est incluse dans celle du webhook. |
 | 2026-11-28 | `MAIL_TIMEOUT_MS` obligatoire, valeur provisoire 2000 ms | À calibrer, puis à fixer dans `POC_CANVAS.md` avant le premier run officiel. |
+| 2026-11-28 | Backoff en B via une colonne `outbox.next_attempt_at` (migration 002) | Même backoff exponentiel que BullMQ en C/D : base, 2×base, 4×base… Schéma modifié. |
+| 2026-11-28 | Nombre maximal de tentatives, puis `failed` ; paramètres communs `RETRY_MAX_ATTEMPTS` et `RETRY_BACKOFF_BASE_MS` (provisoires : 10 et 1000 ms) | Une ligne `failed` compte comme perdue. Le nombre de tentatives doit couvrir la plus longue panne prévue : à calibrer. |
+| 2026-11-28 | Worker B : verrou conservé pendant l'envoi (`FOR UPDATE SKIP LOCKED` dans la transaction) | Le timeout de `mailClient` borne la durée du verrou. Un crash avant COMMIT renvoie le lot entier : au moins une fois. |
+| 2026-11-28 | `OUTBOX_POLL_INTERVAL_MS` et `OUTBOX_BATCH_SIZE` obligatoires (provisoires : 500 ms et 10) | À calibrer. |
 | 2026-11-28 | Réconciliation par `paymentId` | Clé commune aux 4 configs. Un renvoi avec un autre `messageId` reste compté comme doublon du même paiement. |
 
 ## 4. Protocole expérimental
