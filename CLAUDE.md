@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Règles de travail
 
 - Démarche détaillée (définition de « terminé », décisions, protocole de run) : `docs/METHODOLOGIE.md`.
+- Registre des décisions de conception (avec les options écartées) : `docs/DECISIONS_DE_CONCEPTION.md`. Toute nouvelle décision ou tout nouveau choix d'implémentation y est ajouté.
 - Inspecte d'abord le dépôt. Ce fichier décrit la cible, pas forcément ce qui existe déjà (voir « État actuel »).
 - Je monte le projet moi-même, en local, avec Docker Compose. Explique les commandes et les choix.
 - Avance **une étape à la fois** (voir « Ordre de construction »), puis vérifie avec `npm run typecheck` et un test manuel.
@@ -24,7 +25,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Config B : `src/delivery/outbox.ts` (`insertOutbox`, réutilisé en D), `src/worker/outbox-worker.ts`, `src/worker/retry.ts` (politique commune B/C/D), `migrations/002_outbox_next_attempt.sql`.
 - Config C : `src/queue.ts` (file `mail`, connexions ioredis, options des jobs), `src/delivery/bullmq.ts`, `src/worker/bull-worker.ts`.
 - Config D : `src/delivery/outbox-relay-bullmq.ts` (comme B côté API), `src/relay/relay.ts`, idempotence et marquage de l'outbox dans `src/worker/bull-worker.ts`.
-- Conteneurs : `Dockerfile`, `.dockerignore`, services applicatifs et profils dans `docker-compose.yml`.
+- Conteneurs : `Dockerfile` (multi-étapes, JS précompilé), `tsconfig.build.json`, `.dockerignore`, services applicatifs et profils dans `docker-compose.yml`.
 - Scripts de preuve : `infra/check-step{1,3,4,5,6}.sh` (pilotent les conteneurs), fonctions communes dans `infra/lib.sh`.
 
 Architecture de la livraison : `recordPayment()` (domain) écrit `payments` dans une transaction et appelle une `DeliveryStrategy` à deux points d'extension, `inTransaction(client, payment)` (B, D : insert outbox) et `afterCommit(payment)` (A : appel direct ; C : `queue.add`), plus `start()`/`stop()` facultatifs appelés par l'API au démarrage et à l'arrêt (C : ouvrir la connexion Redis). Une nouvelle config = une nouvelle stratégie dans `src/delivery/`, enregistrée dans `getDeliveryStrategy()`.
@@ -60,7 +61,7 @@ Un seul code applicatif. **Seul le mécanisme de livraison change** entre les co
 
 ## Stack
 
-Node.js + TypeScript (ESM, `strict`), exécuté avec `tsx` (pas d'étape de build). PostgreSQL, Redis 7, BullMQ 6, `ioredis`, `pg`, `prom-client`, Docker Compose, k6. Aucun framework HTTP prévu (en ajouter un se discute).
+Node.js + TypeScript (ESM, `strict`). Sur l'hôte, exécuté avec `tsx` (dev, réconciliation). Dans les conteneurs, précompilé en JavaScript (`npm run build` → `dist/`) : la mémoire mesurée ne contient pas le compilateur. PostgreSQL, Redis 7, BullMQ 6, `ioredis`, `pg`, `prom-client`, Docker Compose, k6. Aucun framework HTTP prévu (en ajouter un se discute).
 
 Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé par `module: nodenext`.
 
@@ -68,6 +69,7 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
 
 - `npm start` : `tsx src/main.ts` (le rôle est choisi par `ROLE`, voir « Lancer »)
 - `npm run typecheck` : `tsc --noEmit`, seule vérification automatique
+- `npm run build` : `tsc -p tsconfig.build.json`, compile `src/` en `dist/` (fait dans le Dockerfile ; `dist/` est ignoré par git)
 - Pas de tests automatisés : `npm test` est le placeholder npm et échoue toujours.
 - `ROLE=reconcile npx tsx src/main.ts [--json]` : réconciliation base ↔ mock-mail (créés, livrés, perdus, doublons, délais). Tourne sur l'hôte et nécessite le mock-mail lancé.
 - `./infra/check-step3.sh [N]` : preuve que le banc détecte les pertes de A (lance mock + API, panne au milieu). **Vide les tables et le journal du mock.**
@@ -188,7 +190,7 @@ COMPOSE_PROFILES=$DELIVERY_MODE docker compose stop          # arrêt
 ```
 
 - Dans les conteneurs, les URL sont celles du réseau Compose (`postgres:5432`, `redis:6379`, `mock-mail:4000`), fixées dans `docker-compose.yml`. Les autres variables viennent du `.env`, et le **shell l'emporte** sur le `.env`. C'est ainsi que les scripts de preuve raccourcissent les délais.
-- **Le code est copié dans l'image** : après une modification de `src/`, relancer avec `--build`. Les scripts de preuve reconstruisent l'image à chaque lancement.
+- **Le code est compilé dans l'image** (Dockerfile multi-étapes : `tsc`, puis `node dist/main.js` avec les seules dépendances de production) : après une modification de `src/`, relancer avec `--build`. Les scripts de preuve reconstruisent l'image à chaque lancement.
 - Pas de limites de ressources sur les conteneurs applicatifs (décision : on observe). Pas de redémarrage automatique : un crash reste visible.
 - `GET /health` (api, mock-mail) sert aux healthchecks.
 - On peut encore lancer un processus sur l'hôte pour déboguer (`ROLE=api npx tsx src/main.ts`, avec les URL `localhost` du `.env`), mais pas en même temps que son conteneur, car les ports 3000 et 4000 seraient déjà pris.
@@ -275,5 +277,6 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 ## Décisions ouvertes
 
 - Valeurs du relay (intervalle, lot) et de la rétention (`BULL_KEEP_JOBS`) : le principe est tranché.
-- Valeurs de la politique de retry (le principe est tranché : voir `docs/METHODOLOGIE.md`).
+- Valeurs de la politique de retry (le principe est tranché : voir `docs/DECISIONS_DE_CONCEPTION.md`, D05).
+- Façon de jouer E06 : crash du relay seul (pas de doublon, constat C01) ou avec une rétention courte.
 - Volume, durées de panne, répétitions, hypothèses, critères de complexité.

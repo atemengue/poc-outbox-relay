@@ -1,0 +1,264 @@
+# Décisions de conception
+
+Registre des choix faits pendant la construction du POC. Chaque entrée garde les options envisagées, pour pouvoir justifier le choix dans le livrable et dans `docs/ADR.md`.
+
+- **Décisions (D…)** : points tranchés par le responsable du projet, souvent issus des « Décisions ouvertes » de `CLAUDE.md`.
+- **Choix d'implémentation (I…)** : choix techniques faits pendant le développement, sans arbitrage explicite. Ils peuvent être remis en question.
+- **Constats (C…)** : comportements observés pendant les tests et qui influencent les expériences.
+
+Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer dans `docs/POC_CANVAS.md` avant le premier run officiel.
+
+## Sommaire
+
+| ID | Thème | Décision |
+|---|---|---|
+| D01 | Banc | Contrat mail : `POST /send`, ids dans le body, réponse 202 |
+| D02 | Banc | Panne du tiers : 503 immédiat |
+| D03 | Banc | Réconciliation par `paymentId` |
+| D04 | Banc | Pas de `--maxmemory` sur Redis |
+| D05 | Retry | Nombre maximal de tentatives, puis `failed` ; paramètres communs à B, C et D |
+| D06 | Retry | `MAIL_TIMEOUT_MS` obligatoire, provisoire 2000 ms |
+| D07 | A | L'API attend l'appel au tiers avant de répondre |
+| D08 | B | Backoff par une colonne `outbox.next_attempt_at` |
+| D09 | B | Verrou conservé pendant l'envoi |
+| D10 | B | Polling : intervalle et lot obligatoires, provisoires |
+| D11 | C, D | BullMQ 6.x |
+| D12 | C | `enableOfflineQueue: false` côté producteur |
+| D13 | C, D | `BULL_CONCURRENCY` obligatoire, provisoire 10 |
+| D14 | C, D | Rétention des N derniers jobs |
+| D15 | D | Idempotence `processed_messages` + `jobId`, désactivable |
+| D16 | D | Relay en polling |
+| D17 | D | Pas de republication des lignes `published` ; AOF en paramètre de run |
+| D18 | Mesure | Processus Node dans des conteneurs |
+| D19 | Mesure | Pas de limites sur les conteneurs applicatifs |
+| D20 | Mesure | JavaScript précompilé dans les conteneurs |
+
+---
+
+## Banc de mesure
+
+### D01 : Contrat entre `mailClient` et le mock-mail
+
+- **Contexte.** Le mock-mail est la source de vérité de la livraison. Il doit journaliser de quoi réconcilier.
+- **Options.**
+  1. `POST /send` avec `messageId` et `paymentId` dans le body.
+  2. `POST /send` avec l'id dans un en-tête `Idempotency-Key`, plus proche d'une API réelle.
+- **Choix.** Option 1 : `{messageId, paymentId, type, payload}`, réponse `202 {"status":"accepted"}`.
+- **Conséquences.** Tous les ids sont visibles dans le journal du mock. Le mock ne déduplique pas.
+
+### D02 : Comportement du mock pendant une panne
+
+- **Options.**
+  1. 503 immédiat.
+  2. Aucune réponse (la requête reste pendante).
+  3. Mode choisi à chaque appel de `/admin/chaos`.
+- **Choix.** 503 immédiat.
+- **Conséquences.** Échec rapide et déterministe. **Le timeout de `mailClient` n'est pas exercé** par la panne : il faut le tester à part s'il compte pour une expérience (notamment le verrou de ligne en B).
+
+### D03 : Clé de réconciliation
+
+- **Options.**
+  1. `paymentId`.
+  2. `messageId`.
+- **Choix.** `paymentId` : un paiement correspond à un courriel attendu.
+- **Conséquences.** La clé est identique dans les 4 configs (A et C n'ont pas de ligne outbox). Un renvoi avec un autre `messageId` reste compté comme doublon du même paiement.
+
+### D04 : Mémoire maximale de Redis
+
+- **Contexte.** `noeviction` ne s'applique que si `maxmemory` est défini. Le conteneur Redis est limité à 256 Mo.
+- **Options.**
+  1. Définir `--maxmemory` sous la limite du conteneur : Redis refuse alors les écritures (erreur OOM).
+  2. Ne rien définir.
+- **Choix.** Option 2.
+- **Conséquences.** À 256 Mo, Docker tue Redis. Ce cas est mesuré comme un **crash de Redis** (pertinent pour E07).
+
+## Politique de retry
+
+### D05 : Tentatives, backoff et passage à `failed`
+
+- **Options.**
+  1. Nombre maximal de tentatives, puis `failed`.
+  2. Retry illimité, jamais `failed`.
+- **Choix.** Option 1, avec des paramètres **communs à B, C et D** :
+  - `RETRY_MAX_ATTEMPTS` : tentatives au total, provisoire 10 ;
+  - `RETRY_BACKOFF_BASE_MS` : délai `base × 2^(échecs − 1)`, provisoire 1000 ms.
+- **Conséquences.**
+  - Une ligne ou un job `failed` compte comme **perdu**.
+  - Le nombre de tentatives doit couvrir la plus longue panne prévue. Avec les valeurs provisoires, cela fait environ 8,5 min.
+  - La formule de BullMQ 6 est vérifiée dans `node_modules` : `2^(attemptsMade − 1) × delay`. Elle est identique à `backoffDelayMs` (B).
+
+### D06 : Timeout de l'appel au tiers
+
+- **Options.**
+  1. Variable obligatoire avec une valeur provisoire.
+  2. Variable obligatoire avec une valeur fixée par le responsable du projet.
+- **Choix.** `MAIL_TIMEOUT_MS` obligatoire, provisoire 2000 ms.
+
+## Configuration A
+
+### D07 : L'API attend-elle le tiers ?
+
+- **Options.**
+  1. Oui : commit, appel au tiers, puis réponse 200.
+  2. Non : réponse immédiate, l'appel part en arrière-plan.
+- **Choix.** Option 1, l'implémentation naïve typique.
+- **Conséquences.** La latence du tiers, jusqu'au timeout, est incluse dans celle du webhook. L'erreur est avalée sans trace, ce qui est voulu.
+
+## Configuration B
+
+### D08 : Backoff dans le worker outbox
+
+- **Contexte.** Le schéma initial n'avait aucune colonne de prochaine tentative. Sans elle, une ligne en échec serait retentée à chaque polling.
+- **Options.**
+  1. Ajouter `next_attempt_at`.
+  2. Pas de backoff, schéma inchangé.
+- **Choix.** Option 1 (`migrations/002_outbox_next_attempt.sql`), avec l'index `(status, next_attempt_at)`.
+- **Conséquences.** B a le même backoff que C et D. Les configurations restent comparables.
+
+### D09 : Verrou pendant l'envoi
+
+- **Options.**
+  1. Garder les lignes verrouillées dans la transaction pendant l'appel HTTP.
+  2. Réserver les lignes (colonne `locked_until`), puis envoyer hors transaction.
+- **Choix.** Option 1 : `BEGIN`, `SELECT … FOR UPDATE SKIP LOCKED`, envois, `UPDATE`, puis `COMMIT`.
+- **Conséquences.**
+  - Le timeout de `mailClient` borne la durée du verrou.
+  - Un crash avant le COMMIT renvoie **tout le lot** : jusqu'à `OUTBOX_BATCH_SIZE` doublons, livraison au moins une fois.
+
+### D10 : Paramètres du polling B
+
+- **Choix.** `OUTBOX_POLL_INTERVAL_MS` (provisoire 500 ms) et `OUTBOX_BATCH_SIZE` (provisoire 10), tous deux obligatoires.
+- **Conséquences.** Un lot plein est enchaîné sans pause.
+
+## Configurations C et D (BullMQ)
+
+### D11 : Version de BullMQ
+
+- **Options.**
+  1. Rester en 6.x (installé : 6.7.10).
+  2. Revenir en 5.x, comme l'indiquait la cible initiale.
+- **Choix.** Option 1. `CLAUDE.md` a été corrigé.
+
+### D12 : Redis coupé au moment du `queue.add()` (C)
+
+- **Options.**
+  1. Échec immédiat (`enableOfflineQueue: false`).
+  2. File d'attente ioredis par défaut : le webhook reste bloqué jusqu'à la reconnexion.
+- **Choix.** Échec immédiat.
+- **Conséquences.** Le paiement reste commité, le courriel est perdu, l'erreur est loggée, et le webhook répond quand même 200. C'est la faiblesse voulue de C, rendue explicite et mesurable.
+
+### D13 : Concurrence du worker BullMQ
+
+- **Options.** `BULL_CONCURRENCY` provisoire à 10 (aligné sur le lot de B), ou à 1.
+- **Choix.** 10.
+- **Conséquences.** **Différence à documenter dans la comparaison** : B envoie un lot à la suite, alors que BullMQ traite 10 jobs en parallèle.
+
+### D14 : Rétention des jobs terminés
+
+- **Options.**
+  1. Garder les N derniers jobs.
+  2. Tout garder (défaut de BullMQ).
+  3. Supprimer à la fin du job.
+- **Choix.** Option 1 : `BULL_KEEP_JOBS`, provisoire 1000, s'applique aux jobs terminés et aux jobs échoués. 0 signifie suppression immédiate.
+- **Conséquences.** La mémoire de Redis est bornée. La déduplication par `jobId` ne vaut **que dans cette fenêtre**.
+
+## Configuration D
+
+### D15 : Idempotence du worker
+
+- **Options.**
+  1. `processed_messages` + `jobId`.
+  2. `jobId` seul.
+- **Choix.** Option 1, désactivable par `IDEMPOTENCY=on|off` pour jouer E06 avec et sans idempotence.
+- **Conséquences.** Le worker saute un message déjà présent dans `processed_messages`. Il l'y inscrit dans la même transaction que le passage à `sent`.
+
+### D16 : Détection des lignes `pending` par le relay
+
+- **Options.**
+  1. Polling.
+  2. `LISTEN/NOTIFY` avec un polling de secours.
+- **Choix.** Polling : `RELAY_POLL_INTERVAL_MS` (provisoire 500 ms) et `RELAY_BATCH_SIZE` (provisoire 10).
+- **Conséquences.** Le principe est le même que le worker B, ce qui rend les deux configs comparables.
+
+### D17 : Reprise après une perte de données Redis
+
+- **Options.**
+  1. Aucune reprise, l'AOF devient un paramètre de run.
+  2. Republier les lignes `published` non `sent` au-delà d'un délai.
+- **Choix.** Option 1 : le relay ne lit que `pending`.
+- **Conséquences.** Une ligne `published` dont le job a disparu n'est pas reprise. E04 se joue sans puis avec AOF (`REDIS_ARGS`), et la perte éventuelle de D devient un **résultat mesuré**. Aucun seuil n'est à inventer.
+
+## Infrastructure de mesure
+
+### D18 : Où tournent les processus Node
+
+- **Choix.** Dans des conteneurs : une image, un service par `ROLE`, et un profil Compose par configuration, nommé comme `DELIVERY_MODE`.
+- **Conséquences.**
+  - `docker stats` mesure chaque processus.
+  - Les scripts de preuve testent exactement ce qui sera mesuré.
+  - Sous Docker Desktop (macOS), les chiffres sont ceux de la VM : sa configuration est à noter dans chaque run.
+
+### D19 : Limites des conteneurs applicatifs
+
+- **Options.**
+  1. Aucune limite.
+  2. Des limites provisoires par variable.
+  3. Une enveloppe globale de type VPS.
+- **Choix.** Aucune limite : on observe. Seuls PostgreSQL (1 CPU / 512 Mo) et Redis (0,5 CPU / 256 Mo) sont limités.
+
+### D20 : `tsx` ou JavaScript précompilé dans les conteneurs
+
+- **Constat de départ.** Avec `tsx`, chaque processus charge le compilateur. Or D a un processus Node de plus que B.
+- **Choix.** Un Dockerfile multi-étapes : `tsc` compile vers `dist/`, puis `node dist/main.js` tourne avec les seules dépendances de production. `tsx` passe en `devDependencies` et reste utilisé sur l'hôte.
+- **Conséquences.** Relevé ponctuel à vide, stack D (ce n'est pas une mesure de run) :
+
+  | Conteneur | `tsx` | JS précompilé |
+  |---|---|---|
+  | api | 72,8 Mo | 41,1 Mo |
+  | bull-worker | 68,7 Mo | 39,4 Mo |
+  | relay | 70,1 Mo | 39,5 Mo |
+  | mock-mail | 46,4 Mo | 18,9 Mo |
+  | image | 302 Mo | 278 Mo |
+
+---
+
+## Choix d'implémentation
+
+| ID | Choix | Raison | Où |
+|---|---|---|---|
+| I01 | `DeliveryStrategy` avec `inTransaction`, `afterCommit`, et `start`/`stop` facultatifs | « Seul le mécanisme de livraison change » : une config correspond à une stratégie | `src/domain/payment.ts`, `src/delivery/` |
+| I02 | HTTP avec `node:http`, sans framework | Pas de framework prévu dans `CLAUDE.md` | `src/http.ts` |
+| I03 | Port du mock-mail lu dans `MAIL_URL` | Une seule source pour l'URL et le port | `src/config.ts` |
+| I04 | UUID normalisés en minuscules (mock et API) | PostgreSQL renvoie des minuscules, `uuidgen` (macOS) des majuscules : sans ça, la réconciliation échoue | `src/mock-mail/server.ts`, `src/domain/payment.ts` |
+| I05 | Codes de l'API : 200, 400 (body invalide), 409 (`paymentId` déjà vu), 404 | Comportement explicite pour un webhook rejoué | `src/api/server.ts` |
+| I06 | `outbox.attempts` compte les **échecs** | Suit « `sent` ou `attempts + 1` » de `CLAUDE.md` | `src/worker/` |
+| I07 | Le corps des requêtes est lu en JSON quel que soit le content-type | `curl -d` envoie du form-urlencoded par défaut | `src/http.ts` |
+| I08 | Le mock journalise en mémoire | Simple ; ne pas redémarrer le mock pendant un run | `src/mock-mail/server.ts` |
+| I09 | La connexion Redis du producteur s'ouvre **au démarrage** ; l'API en C refuse de démarrer sans Redis | Avec `enableOfflineQueue: false`, une connexion pas encore prête fait échouer l'initialisation de BullMQ **et tous les `add()` suivants** (bug trouvé à l'étape 5) | `src/queue.ts` |
+| I10 | `openMailQueue()` renvoie un handle qui ferme la file **et** la connexion | BullMQ ne ferme pas une connexion fournie, et le processus ne s'arrêtait jamais (bug trouvé à l'étape 6) | `src/queue.ts` |
+| I11 | Connexion du worker BullMQ avec `maxRetriesPerRequest: null` | Exigé par BullMQ pour ses commandes bloquantes | `src/queue.ts` |
+| I12 | `ROLE=outbox-worker` refuse de démarrer hors mode B, `ROLE=relay` hors mode D | Évite que deux processus se disputent les lignes `pending` | `src/worker/`, `src/relay/` |
+| I13 | Injection de panne `FAULT_RELAY_CRASH_AFTER_ADD=1`, hors `config.ts` | Crash au moment exact voulu pour E06. Sert uniquement aux tests | `src/relay/relay.ts` |
+| I14 | Ports hôtes configurables (`POSTGRES_PORT`, `REDIS_PORT`) | Sur le poste de dev, 5432 est déjà pris | `docker-compose.yml`, `.env` |
+| I15 | PostgreSQL 16, Redis 7 (images alpine) | Redis 7 vient de la cible, PostgreSQL 16 est un choix par défaut | `docker-compose.yml` |
+| I16 | Node en PID 1 dans les conteneurs (sans `npx`), pas de redémarrage automatique | SIGTERM arrive au processus ; un crash reste visible | `Dockerfile`, `docker-compose.yml` |
+| I17 | `GET /health` sur l'API et le mock | Healthchecks Compose | `src/api/`, `src/mock-mail/` |
+| I18 | Adminer dans un profil `tools`, désactivé par défaut | Visualisation sans fausser les mesures | `docker-compose.yml` |
+
+## Constats
+
+### C01 : Un crash du relay seul ne produit pas de doublon (E06)
+
+Le relay garde les lignes verrouillées jusqu'à son COMMIT. Si le worker a déjà envoyé un job, son `UPDATE … 'sent'` **attend ce verrou**. Au crash du relay, le ROLLBACK libère le verrou, puis l'UPDATE du worker passe. La ligne est donc `sent` avant que le relay redémarre, et il ne la republie pas.
+
+Observé dans `infra/check-step6.sh` : 6 `add()`, crash, puis 6 lignes `sent`, sans aucun doublon.
+
+**Conséquence pour E06.** Un doublon n'apparaît que si une ligne repasse `pending` alors que son job a **déjà quitté Redis** (rétention, D14). C'est ce cas que l'idempotence (D15) couvre : sans elle, N doublons ; avec elle, 0. Il faut choisir comment jouer E06 : soit le crash seul, soit le crash avec une rétention courte.
+
+### C02 : Deux workers B sans doublon
+
+Deux workers B en parallèle ne produisent aucun doublon. Le test ne prouve pas le rôle propre de `SKIP LOCKED`, qui est d'éviter qu'un worker **attende** l'autre, et il ne mesure pas cette attente.
+
+### C03 : Idempotence vérifiée avant l'envoi
+
+La vérification dans `processed_messages` précède l'envoi. Deux jobs du même message traités **en même temps** peuvent encore passer tous les deux : la livraison reste au moins une fois.
