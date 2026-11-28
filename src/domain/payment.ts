@@ -14,6 +14,10 @@ export interface Payment {
 }
 
 export interface DeliveryStrategy {
+  /** Facultatif : ouvrir les connexions avant que l'API accepte des requêtes (C). */
+  start?(): Promise<void>;
+  /** Facultatif : fermer ces connexions à l'arrêt. */
+  stop?(): Promise<void>;
   /** Dans la transaction du paiement : écrire l'outbox (B, D), ou rien (A, C). */
   inTransaction(client: pg.PoolClient, payment: Payment): Promise<void>;
   /** Après le COMMIT : appel direct (A), queue.add (C), ou rien (B, D). */

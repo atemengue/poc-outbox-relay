@@ -15,6 +15,7 @@ const PG_UNIQUE_VIOLATION = '23505';
 export async function startApi(): Promise<void> {
   // Résolue au démarrage : un mode non implémenté arrête le processus tout de suite.
   const delivery = getDeliveryStrategy(config.deliveryMode);
+  await delivery.start?.();
 
   const server = createServer((req, res) => {
     const route = `${req.method} ${(req.url ?? '/').split('?')[0]}`;
@@ -41,7 +42,10 @@ export async function startApi(): Promise<void> {
   await new Promise<void>((resolve) => server.listen(config.apiPort, resolve));
   console.log(`[api] écoute sur :${config.apiPort} (DELIVERY_MODE=${config.deliveryMode})`);
 
-  const stop = () => server.close(() => void closeDb().finally(() => process.exit(0)));
+  const stop = () =>
+    server.close(() => {
+      void Promise.allSettled([delivery.stop?.(), closeDb()]).finally(() => process.exit(0));
+    });
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
 }

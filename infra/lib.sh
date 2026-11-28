@@ -36,9 +36,27 @@ wait_http() { # attend qu'une URL réponde (n'importe quel code HTTP)
   exit 1
 }
 
-reset_all() { # remise à zéro entre deux runs (tables + journal du mock)
+reset_all() { # remise à zéro entre deux runs (tables, journal du mock, Redis)
   docker compose exec -T postgres psql -U poc -d poc -qc 'TRUNCATE payments, outbox, processed_messages'
   curl -s -o /dev/null -X POST "$MAIL_URL/admin/reset"
+  docker compose exec -T redis redis-cli FLUSHALL > /dev/null
+}
+
+# Jobs BullMQ encore à traiter dans la file `mail` (attente, en cours, différés).
+queue_pending() {
+  docker compose exec -T redis redis-cli EVAL "
+    return redis.call('LLEN', 'bull:mail:wait') + redis.call('LLEN', 'bull:mail:active')
+         + redis.call('ZCARD', 'bull:mail:delayed') + redis.call('ZCARD', 'bull:mail:prioritized')" 0
+}
+
+# wait_queue_drained <timeout_s> : attend que la file `mail` soit vide.
+wait_queue_drained() {
+  local deadline=$((SECONDS + $1))
+  while (( SECONDS < deadline )); do
+    [[ "$(queue_pending)" == "0" ]] && return 0
+    sleep 0.5
+  done
+  echo "  (encore $(queue_pending) job(s) dans la file après $1 s)"
 }
 
 chaos() { curl -s -o /dev/null -X POST "$MAIL_URL/admin/chaos" -d "{\"downForS\":$1}"; }

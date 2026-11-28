@@ -20,7 +20,7 @@ On suit l'« Ordre de construction » de `CLAUDE.md`, **une étape à la fois**.
 | 2 | `config.ts`, `db.ts`, mock-mail | Le mock reçoit et journalise, `admin/chaos` et `admin/reset` répondent |
 | 3 | Config A et réconciliation | Le banc **détecte** les pertes de A pendant une panne du tiers (`infra/check-step3.sh`) |
 | 4 | Config B | 0 perte après une panne du tiers (2 workers, 0 doublon) ; passage à `failed` quand la panne dépasse les tentatives (`infra/check-step4.sh`) |
-| 5 | Config C | |
+| 5 | Config C | 0 perte après une panne du tiers ; **perte** de chaque paiement reçu pendant une coupure de Redis ; `failed` après les tentatives (`infra/check-step5.sh`) |
 | 6 | Config D (relay et worker idempotent) | |
 | 7 | Observabilité et scripts de panne | |
 | 8 | k6, campagne, analyse, ADR | |
@@ -57,6 +57,9 @@ L'étape 3 sert de garde-fou : si le banc ne voit pas les pertes de la baseline,
 | 2026-11-28 | Nombre maximal de tentatives, puis `failed` ; paramètres communs `RETRY_MAX_ATTEMPTS` et `RETRY_BACKOFF_BASE_MS` (provisoires : 10 et 1000 ms) | Une ligne `failed` compte comme perdue. Le nombre de tentatives doit couvrir la plus longue panne prévue : à calibrer. |
 | 2026-11-28 | Worker B : verrou conservé pendant l'envoi (`FOR UPDATE SKIP LOCKED` dans la transaction) | Le timeout de `mailClient` borne la durée du verrou. Un crash avant COMMIT renvoie le lot entier : au moins une fois. |
 | 2026-11-28 | `OUTBOX_POLL_INTERVAL_MS` et `OUTBOX_BATCH_SIZE` obligatoires (provisoires : 500 ms et 10) | À calibrer. |
+| 2026-11-28 | BullMQ : rester en 6.x (installé : 6.7.10) | `CLAUDE.md` corrigé. Mêmes concepts qu'en 5.x (Queue, Worker, jobId, attempts, backoff). |
+| 2026-11-28 | C : `enableOfflineQueue: false` sur la connexion producteur | Redis coupé : `queue.add()` échoue tout de suite, le paiement reste commité, le courriel est perdu (faiblesse de C rendue explicite). Le webhook n'attend pas la reconnexion. |
+| 2026-11-28 | `BULL_CONCURRENCY` obligatoire (provisoire : 10) | Aligné sur `OUTBOX_BATCH_SIZE`. Différence avec B : B envoie un lot séquentiellement, BullMQ traite 10 jobs en parallèle. À calibrer et à documenter dans la comparaison. |
 | 2026-11-28 | Réconciliation par `paymentId` | Clé commune aux 4 configs. Un renvoi avec un autre `messageId` reste compté comme doublon du même paiement. |
 
 ## 4. Protocole expérimental

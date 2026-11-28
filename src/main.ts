@@ -24,8 +24,11 @@ async function start(): Promise<void> {
       const { startOutboxWorker } = await import('./worker/outbox-worker.js');
       return startOutboxWorker();
     }
+    case 'bull-worker': {
+      const { startBullWorker } = await import('./worker/bull-worker.js');
+      return startBullWorker();
+    }
     case 'relay':
-    case 'bull-worker':
       throw new Error(`ROLE=${config.role} pas encore implémenté`);
   }
 }

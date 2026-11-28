@@ -35,6 +35,8 @@ export interface Config {
   retryMaxAttempts: number;
   /** Délai avant le 2e essai ; doublé à chaque échec (B, C, D). Provisoire. */
   retryBackoffBaseMs: number;
+  /** Worker BullMQ (C, D) : jobs traités en parallèle par processus. Provisoire. */
+  bullConcurrency: number;
   /** Port HTTP de l'API (PORT). */
   apiPort: number;
   /** Port HTTP du mock-mail, déduit de MAIL_URL pour éviter deux sources. */
@@ -96,6 +98,7 @@ function load(): Config {
     outboxBatchSize: positiveInt('OUTBOX_BATCH_SIZE'),
     retryMaxAttempts: positiveInt('RETRY_MAX_ATTEMPTS'),
     retryBackoffBaseMs: positiveInt('RETRY_BACKOFF_BASE_MS'),
+    bullConcurrency: positiveInt('BULL_CONCURRENCY'),
     apiPort: port('PORT', required('PORT')),
     mockMailPort: port('MAIL_URL', mailUrl.port || (mailUrl.protocol === 'https:' ? '443' : '80')),
   };

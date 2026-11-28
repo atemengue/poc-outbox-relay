@@ -16,21 +16,22 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## État actuel du dépôt
 
-Étapes 1 à 4 faites :
+Étapes 1 à 5 faites :
 - `docker-compose.yml` (PostgreSQL 16, Redis 7 en `noeviction`, limites CPU/mémoire, healthchecks) et `migrations/001_init.sql`.
 - `src/config.ts` (validation, arrêt avec message clair), `src/db.ts` (pool + `withTransaction`), `src/http.ts` (helpers `node:http`), `src/mock-mail/server.ts`.
-- `src/main.ts` : rôles `mock-mail`, `api`, `reconcile`, `outbox-worker` branchés ; `relay`, `bull-worker` pas encore.
+- `src/main.ts` : rôles `mock-mail`, `api`, `reconcile`, `outbox-worker`, `bull-worker` (C seulement) branchés ; `relay` pas encore.
 - Config A : `src/api/server.ts`, `src/domain/payment.ts`, `src/delivery/fire-and-forget.ts`, `src/mail/client.ts`, `src/analysis/reconcile.ts`.
 - Config B : `src/delivery/outbox.ts` (`insertOutbox`, réutilisé en D), `src/worker/outbox-worker.ts`, `src/worker/retry.ts` (politique commune B/C/D), `migrations/002_outbox_next_attempt.sql`.
-- Scripts de preuve : `infra/check-step{1,3,4}.sh`, fonctions communes dans `infra/lib.sh`.
+- Config C : `src/queue.ts` (file `mail`, connexions ioredis, options des jobs), `src/delivery/bullmq.ts`, `src/worker/bull-worker.ts`.
+- Scripts de preuve : `infra/check-step{1,3,4,5}.sh`, fonctions communes dans `infra/lib.sh`.
 
-Architecture de la livraison : `recordPayment()` (domain) écrit `payments` dans une transaction et appelle une `DeliveryStrategy` à deux points d'extension, `inTransaction(client, payment)` (B, D : insert outbox) et `afterCommit(payment)` (A : appel direct ; C : `queue.add`). Une nouvelle config = une nouvelle stratégie dans `src/delivery/`, enregistrée dans `getDeliveryStrategy()`.
+Architecture de la livraison : `recordPayment()` (domain) écrit `payments` dans une transaction et appelle une `DeliveryStrategy` à deux points d'extension, `inTransaction(client, payment)` (B, D : insert outbox) et `afterCommit(payment)` (A : appel direct ; C : `queue.add`), plus `start()`/`stop()` facultatifs appelés par l'API au démarrage et à l'arrêt (C : ouvrir la connexion Redis). Une nouvelle config = une nouvelle stratégie dans `src/delivery/`, enregistrée dans `getDeliveryStrategy()`.
 
 Mets cette section à jour à chaque étape terminée.
 
 Ports hôtes configurables par `POSTGRES_PORT` / `REDIS_PORT` (défauts 5432 / 6379). Sur le poste de dev, un PostgreSQL local occupe 5432 : le `.env` local utilise 5433. Garder `DATABASE_URL` aligné sur `POSTGRES_PORT`.
 
-Versions installées à vérifier par rapport à la cible : `bullmq` 6.x (la stack ci-dessous dit BullMQ 5), `ioredis` 6.x, `typescript` 7.x, Node 24.
+Versions installées : `bullmq` 6.x (décision : on reste en 6.x), `ioredis` 6.x, `typescript` 7.x, Node 24.
 
 ## Problème
 
@@ -57,7 +58,7 @@ Un seul code applicatif. **Seul le mécanisme de livraison change** entre les co
 
 ## Stack
 
-Node.js + TypeScript (ESM, `strict`), exécuté avec `tsx` (pas d'étape de build). PostgreSQL, Redis 7, BullMQ 5, `ioredis`, `pg`, `prom-client`, Docker Compose, k6. Aucun framework HTTP prévu (en ajouter un se discute).
+Node.js + TypeScript (ESM, `strict`), exécuté avec `tsx` (pas d'étape de build). PostgreSQL, Redis 7, BullMQ 6, `ioredis`, `pg`, `prom-client`, Docker Compose, k6. Aucun framework HTTP prévu (en ajouter un se discute).
 
 Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé par `module: nodenext`.
 
@@ -69,6 +70,7 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
 - `ROLE=reconcile npx tsx src/main.ts [--json]` : réconciliation base ↔ mock-mail (créés, livrés, perdus, doublons, délais). Nécessite le mock-mail lancé.
 - `./infra/check-step3.sh [N]` : preuve que le banc détecte les pertes de A (lance mock + API, panne au milieu). **Vide les tables et le journal du mock.**
 - `./infra/check-step4.sh [N]` : preuve de B (rattrapage sans perte avec 2 workers, passage à `failed`). **Vide aussi les tables.**
+- `./infra/check-step5.sh [N]` : preuve de C (rattrapage d'une panne du tiers, **perte** quand Redis est coupé au `queue.add`, `failed`). **Vide les tables et Redis, arrête puis redémarre le conteneur Redis.**
 - `./infra/check-step1.sh` : vérifie la stack (healthy, limites, schéma, config Redis, ports hôtes). Sortie non nulle en cas d'échec.
 - `docker compose --profile tools up -d` : ajoute Adminer (http://localhost:8080, serveur `postgres`, `poc`/`poc`/`poc`). Hors mesures : l'arrêter pendant les runs (`docker compose stop adminer`).
 
@@ -152,6 +154,7 @@ OUTBOX_POLL_INTERVAL_MS=500   # worker B, provisoire
 OUTBOX_BATCH_SIZE=10          # worker B, provisoire
 RETRY_MAX_ATTEMPTS=10         # B, C, D, provisoire
 RETRY_BACKOFF_BASE_MS=1000    # B, C, D : base, 2×base, 4×base…, provisoire
+BULL_CONCURRENCY=10           # worker BullMQ (C, D), provisoire
 ```
 
 Limites des conteneurs : PostgreSQL 1 CPU / 512 Mo ; Redis 0,5 CPU / 256 Mo. La persistance Redis se règle par `REDIS_ARGS` (défaut `--appendonly no`).
@@ -240,11 +243,15 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Mettre un timeout sur l'appel au tiers, en particulier quand une ligne est verrouillée (B).
 - En B, un lot est une seule transaction : un crash du worker avant le COMMIT renvoie toutes les lignes déjà envoyées du lot (jusqu'à `OUTBOX_BATCH_SIZE` doublons). À mesurer (E03-like côté worker).
 - `ROLE=outbox-worker` refuse de démarrer hors `DELIVERY_MODE=outbox` : en D, c'est le relay qui lit les `pending`.
+- Connexion Redis du producteur (`src/queue.ts`) : `enableOfflineQueue: false`, donc elle doit être **prête avant le premier `add()`**. Sinon l'initialisation de BullMQ échoue et tous les `add()` suivants aussi. L'API en C attend Redis au démarrage et s'arrête s'il est injoignable.
+- C : `queue.add()` en échec est loggé (`queue.add échoué, courriel perdu`) et le webhook répond quand même 200. Voulu.
+- Formule du backoff BullMQ 6 vérifiée dans `node_modules` : `2^(attemptsMade - 1) × delay`, identique à `backoffDelayMs` (B).
 
 ## Décisions ouvertes
 
 - Relay en polling ou `LISTEN/NOTIFY` ; intervalle et taille de lot.
 - Idempotence : `processed_messages` + `jobId`, ou `jobId` seul.
 - Valeurs de la politique de retry (le principe est tranché : voir `docs/METHODOLOGIE.md`).
+- Rétention des jobs BullMQ (`removeOnComplete` / `removeOnFail`) : actuellement le défaut (tout est gardé dans Redis). À trancher avant D (déduplication par `jobId`) et E07 (mémoire Redis).
 - Reprise en D après perte de données Redis : persistance AOF ou republication depuis l'outbox.
 - Volume, durées de panne, répétitions, hypothèses, critères de complexité.
