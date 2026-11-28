@@ -49,6 +49,9 @@ L'étape 3 sert de garde-fou : si le banc ne voit pas les pertes de la baseline,
 | Date | Décision | Conséquence |
 |---|---|---|
 | 2026-11-28 | Pas de `--maxmemory` sur Redis | `noeviction` reste inactif. À 256 Mo, Redis est tué par Docker (OOM) : ce cas est mesuré comme un crash de Redis (E07). |
+| 2026-11-28 | Contrat mail : `POST /send` `{messageId, paymentId, type, payload}`, réponse 202 | Tous les ids sont dans le body, donc visibles dans le journal du mock. |
+| 2026-11-28 | Panne du tiers : 503 immédiat | Échec rapide et déterministe. Le timeout de `mailClient` n'est pas exercé par la panne : il faut le tester à part si besoin. |
+| 2026-11-28 | Réconciliation par `paymentId` | Clé commune aux 4 configs. Un renvoi avec un autre `messageId` reste compté comme doublon du même paiement. |
 
 ## 4. Protocole expérimental
 
@@ -84,6 +87,7 @@ Le format des fichiers et le nommage des dossiers sont à définir à l'étape 8
 |---|---|
 | `CLAUDE.md` | Spécification, état actuel, points de vigilance, décisions ouvertes |
 | `docs/METHODOLOGIE.md` | Ce document : la démarche |
+| `docs/POURQUOI_OUTBOX.md` | Le problème de la double écriture et le rôle de la table `outbox` |
 | `docs/POC_CANVAS.md` | Hypothèses, critères et grille de complexité, figés avant les mesures |
 | `docs/EXPERIMENTS.md` | Détail des scénarios et journal des runs |
 | `docs/ADR.md` | Décisions d'architecture et conclusion sur la config D |

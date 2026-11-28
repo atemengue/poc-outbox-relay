@@ -1,0 +1,88 @@
+// Variables d'environnement, validées une seule fois au démarrage.
+// Une valeur manquante ou invalide arrête le processus avec un message clair.
+
+export const DELIVERY_MODES = [
+  'fire_and_forget',
+  'outbox',
+  'bullmq',
+  'outbox_relay_bullmq',
+] as const;
+export type DeliveryMode = (typeof DELIVERY_MODES)[number];
+
+export const ROLES = [
+  'api',
+  'mock-mail',
+  'relay',
+  'outbox-worker',
+  'bull-worker',
+] as const;
+export type Role = (typeof ROLES)[number];
+
+export interface Config {
+  role: Role;
+  deliveryMode: DeliveryMode;
+  databaseUrl: string;
+  redisUrl: string;
+  mailUrl: string;
+  /** Port HTTP de l'API (PORT). */
+  apiPort: number;
+  /** Port HTTP du mock-mail, déduit de MAIL_URL pour éviter deux sources. */
+  mockMailPort: number;
+}
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value.trim() === '') {
+    throw new Error(`Variable d'environnement manquante : ${name}`);
+  }
+  return value.trim();
+}
+
+function oneOf<T extends string>(name: string, allowed: readonly T[]): T {
+  const value = required(name);
+  if (!(allowed as readonly string[]).includes(value)) {
+    throw new Error(`${name}="${value}" invalide. Valeurs possibles : ${allowed.join(', ')}`);
+  }
+  return value as T;
+}
+
+function port(name: string, raw: string): number {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 65535) {
+    throw new Error(`${name} : port invalide "${raw}"`);
+  }
+  return n;
+}
+
+function url(name: string): URL {
+  const raw = required(name);
+  try {
+    return new URL(raw);
+  } catch {
+    throw new Error(`${name} : URL invalide "${raw}"`);
+  }
+}
+
+function load(): Config {
+  const mailUrl = url('MAIL_URL');
+  return {
+    role: oneOf('ROLE', ROLES),
+    deliveryMode: oneOf('DELIVERY_MODE', DELIVERY_MODES),
+    databaseUrl: url('DATABASE_URL').toString(),
+    redisUrl: url('REDIS_URL').toString(),
+    mailUrl: mailUrl.toString().replace(/\/$/, ''),
+    apiPort: port('PORT', required('PORT')),
+    mockMailPort: port('MAIL_URL', mailUrl.port || (mailUrl.protocol === 'https:' ? '443' : '80')),
+  };
+}
+
+function loadOrExit(): Config {
+  try {
+    return load();
+  } catch (err) {
+    console.error(`[config] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}
+
+export const config: Config = loadOrExit();

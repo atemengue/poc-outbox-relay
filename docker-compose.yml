@@ -44,6 +44,19 @@ services:
       timeout: 3s
       retries: 15
 
+  # Interface web PostgreSQL, hors mesures : ne démarre qu'avec
+  #   docker compose --profile tools up -d
+  # Serveur : postgres, utilisateur / mot de passe / base : poc
+  adminer:
+    image: adminer:4
+    profiles: ["tools"]
+    ports:
+      - "${ADMINER_PORT:-8080}:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    depends_on:
+      - postgres
+
 volumes:
   pgdata:
   redisdata:

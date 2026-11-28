@@ -16,7 +16,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## État actuel du dépôt
 
-Étape 1 faite : `docker-compose.yml` (PostgreSQL 16, Redis 7 en `noeviction`, limites CPU/mémoire, healthchecks) et `migrations/001_init.sql`. Le reste de `src/` est vide. Mets cette section à jour à chaque étape terminée.
+Étapes 1 et 2 faites :
+- `docker-compose.yml` (PostgreSQL 16, Redis 7 en `noeviction`, limites CPU/mémoire, healthchecks) et `migrations/001_init.sql`.
+- `src/config.ts` (validation, arrêt avec message clair), `src/db.ts` (pool + `withTransaction`), `src/http.ts` (helpers `node:http`), `src/main.ts` (aiguillage par `ROLE`, seul `mock-mail` est branché), `src/mock-mail/server.ts`.
+
+Mets cette section à jour à chaque étape terminée.
 
 Ports hôtes configurables par `POSTGRES_PORT` / `REDIS_PORT` (défauts 5432 / 6379). Sur le poste de dev, un PostgreSQL local occupe 5432 : le `.env` local utilise 5433. Garder `DATABASE_URL` aligné sur `POSTGRES_PORT`.
 
@@ -56,6 +60,8 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
 - `npm start` : `tsx src/main.ts` (le rôle est choisi par `ROLE`, voir « Lancer »)
 - `npm run typecheck` : `tsc --noEmit`, seule vérification automatique
 - Pas de tests automatisés : `npm test` est le placeholder npm et échoue toujours.
+- `./infra/check-step1.sh` : vérifie la stack (healthy, limites, schéma, config Redis, ports hôtes). Sortie non nulle en cas d'échec.
+- `docker compose --profile tools up -d` : ajoute Adminer (http://localhost:8080, serveur `postgres`, `poc`/`poc`/`poc`). Hors mesures : l'arrêter pendant les runs (`docker compose stop adminer`).
 
 ## Arborescence cible
 
@@ -149,8 +155,12 @@ ROLE=bull-worker   npx tsx src/main.ts   # modes C et D
 curl -X POST localhost:3000/webhooks/payment -H 'content-type: application/json' \
   -d '{"paymentId":"'$(uuidgen)'","userId":"'$(uuidgen)'","courseId":"'$(uuidgen)'","amountCents":7900}'
 
-curl localhost:4000/admin/receptions
-curl -X POST localhost:4000/admin/chaos -d '{"downForS":60}'   # panne du tiers
+# Envoi (contrat mailClient → mock) : 202 si accepté, 503 immédiat pendant une panne
+curl -X POST localhost:4000/send -H 'content-type: application/json' \
+  -d '{"messageId":"'$(uuidgen)'","paymentId":"'$(uuidgen)'","type":"payment_confirmation_email","payload":{}}'
+
+curl localhost:4000/admin/receptions                            # {count, rejected, down, receptions[]}
+curl -X POST localhost:4000/admin/chaos -d '{"downForS":60}'   # panne du tiers (0 = fin de panne)
 curl -X POST localhost:4000/admin/reset
 k6 run -e RATE=50 -e DURATION=60s load/webhook.js              # valeurs d'exemple
 ```
@@ -165,7 +175,9 @@ docker compose exec redis redis-cli FLUSHALL
 
 ## Mesures
 
-Le **mock-mail est la source de vérité** de la livraison : il journalise chaque réception avec l'id du message, doublons compris (il ne déduplique pas).
+Le **mock-mail est la source de vérité** de la livraison : il journalise chaque réception avec l'id du message, doublons compris (il ne déduplique pas). Le journal est en mémoire : ne pas redémarrer le mock pendant un run.
+
+La réconciliation compte par **`paymentId`** (un paiement = un courriel attendu, identique dans les 4 configs). Les UUID sont comparés en minuscules.
 
 Par run : messages créés, livrés, perdus, dupliqués ; délai de bout en bout (p50/p95/p99) ; temps de rattrapage après panne ; CPU, mémoire, stockage, écritures PostgreSQL, mémoire Redis.
 
@@ -210,5 +222,4 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Idempotence : `processed_messages` + `jobId`, ou `jobId` seul.
 - Politique de retry, backoff, nombre maximal de tentatives, passage à `failed`. Comment rendre B, C et D comparables.
 - Reprise en D après perte de données Redis : persistance AOF ou republication depuis l'outbox.
-- Contrat HTTP entre `mailClient` et le mock.
 - Volume, durées de panne, répétitions, hypothèses, critères de complexité.
