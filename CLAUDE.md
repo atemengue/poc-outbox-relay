@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Règles de travail
 
 - Démarche détaillée (définition de « terminé », décisions, protocole de run) : `docs/METHODOLOGIE.md`.
+- Hypothèses, suppositions et mesures de succès (brouillon, à figer dans `POC_CANVAS.md`) : `docs/HYPOTHESES_ASSUMPTIONS.md`.
 - Invariants à préserver (dont l'invariant non négociable : aucun paiement commité ne perd son courriel sans trace) : `docs/INVARIANTS.md`.
 - Registre des décisions de conception (avec les options écartées) : `docs/DECISIONS_DE_CONCEPTION.md`. Toute nouvelle décision ou tout nouveau choix d'implémentation y est ajouté.
 - Inspecte d'abord le dépôt. Ce fichier décrit la cible, pas forcément ce qui existe déjà (voir « État actuel »).

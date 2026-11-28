@@ -82,6 +82,7 @@ Le format des fichiers et le nommage des dossiers sont à définir à l'étape 8
 |---|---|
 | `CLAUDE.md` | Spécification, état actuel, points de vigilance, décisions ouvertes |
 | `docs/METHODOLOGIE.md` | Ce document : la démarche |
+| `docs/HYPOTHESES_ASSUMPTIONS.md` | Brouillon : suppositions, hypothèses à tester, mesures de succès, grille de complexité. Sa version figée va dans `POC_CANVAS.md` |
 | `docs/INVARIANTS.md` | Invariant non négociable, invariants de livraison et du banc, failles connues |
 | `docs/DECISIONS_DE_CONCEPTION.md` | Registre des décisions, choix d'implémentation et constats |
 | `docs/POURQUOI_OUTBOX.md` | Le problème de la double écriture et le rôle de la table `outbox` |

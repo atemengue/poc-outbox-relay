@@ -1,0 +1,85 @@
+# Hypothèses, suppositions et mesures de succès
+
+> **Statut : brouillon, à améliorer.** Rien ici n'est encore validé. Les seuils notés « à calibrer » seront fixés après une campagne de calibrage, puis **figés dans `docs/POC_CANVAS.md` avant le premier run officiel**.
+
+Ce document distingue trois choses :
+
+- **Les suppositions (A…)** : des prémisses acceptées **sans les tester**. Si l'une est fausse, les conclusions du POC sont fragilisées.
+- **Les hypothèses (H…)** : des affirmations que les expériences doivent **confirmer ou réfuter**.
+- **Les mesures de succès** : la façon dont chaque hypothèse est tranchée, à partir des fichiers d'un run.
+
+## 1. Ce que veut dire « succès »
+
+1. **Succès du POC.** Répondre avec des preuves reproductibles à la question : *qu'apporte la combinaison Outbox + BullMQ (D) par rapport à l'Outbox seule (B), et à quel coût ?* Le POC réussit même si D est désavantagé, dès lors que chaque hypothèse est **confirmée ou réfutée** par des runs.
+2. **Succès d'une configuration.** Respecter les critères de la section 4. C'est ce qui permet de recommander B ou D dans `docs/ADR.md`.
+
+## 2. Suppositions
+
+| ID | Supposition | Pourquoi elle compte | Si elle est fausse |
+|---|---|---|---|
+| A1 | Le contexte est **un seul VPS** aux ressources limitées, exploité par un développeur seul ou une petite équipe, sans SRE (`CLAUDE.md`, « Problème ») | Elle justifie l'importance du coût en ressources et en complexité | Un contexte multi-serveurs ou avec une équipe d'exploitation change la pondération des coûts |
+| A2 | La **VM Docker Desktop** (macOS) est assez représentative d'un VPS pour **comparer** les configurations entre elles | Toutes les mesures y sont faites (D18) | Les valeurs absolues ne se transposent pas ; seules les comparaisons relatives restent valables |
+| A3 | Le **mock-mail** représente correctement un fournisseur de courriel : il accepte ou refuse (503) immédiatement | La panne du tiers est simulée par lui (D02) | Un vrai fournisseur a de la latence, des timeouts et des limites de débit qui ne sont pas testés |
+| A4 | Pour un courriel de confirmation, **un doublon est moins grave qu'une perte** | Elle justifie « au moins une fois » plutôt que « exactement une fois » (L1) | Si les doublons sont inacceptables, l'idempotence devient obligatoire et son coût doit être mesuré |
+| A5 | Le réseau entre les conteneurs est local et fiable ; seuls les composants testés tombent en panne | Les pannes sont injectées une à la fois | Les pannes réseau partielles (latence, coupures) ne sont pas couvertes |
+| A6 | Les horloges de PostgreSQL et du mock sont celles d'une même machine | Le délai de bout en bout compare deux horloges | Un décalage fausse les latences de quelques millisecondes |
+| A7 | La **charge k6** (débit constant, paiements tous différents) représente le trafic de webhooks de la plateforme | Elle sert à E01 et E07 | Des rafales réelles ou des webhooks rejoués ne sont pas testés |
+| A8 | Une panne à la fois suffit pour comparer les configurations | Les expériences E02 à E06 isolent chacune une panne | Les pannes combinées (ex. Redis et tiers en même temps) ne sont pas mesurées, sauf choix explicite (voir C05) |
+| A9 | Les valeurs provisoires des paramètres (retry, polling, lot, concurrence, rétention) ne favorisent aucune configuration de façon décisive | Elles sont alignées entre B, C et D (D05, D13) | Une config pourrait gagner ou perdre seulement à cause de son réglage. Il faut le vérifier au calibrage |
+
+## 3. Hypothèses
+
+| ID | Hypothèse | Expériences | Réfutée si… |
+|---|---|---|---|
+| H1 | **Fiabilité.** B et D ne perdent aucun message, quelle que soit la panne testée. A perd en E02 et E03, C perd en E03 et E04 | E02 à E06 | B ou D perd au moins un message |
+| H2 | **Faille de D.** Sans persistance Redis, D perd les jobs `published` présents dans Redis au moment du kill ; avec AOF, il n'en perd aucun (D17, D24) | E04 (D, avec des jobs en attente au moment du kill, voir C05) | 0 perte sans AOF avec une file non vide, ou des pertes avec AOF |
+| H3 | **Doublons.** Les doublons restent rares en B et D. En E06, ils n'apparaissent que sans idempotence **et** avec une rétention courte (C01) | E03, E06 | Des doublons avec `IDEMPOTENCY=on`, ou des doublons en E06 avec une rétention longue |
+| H4 | **Rattrapage.** Après une panne, D vide le retard plus vite que B, grâce à l'envoi en parallèle (D13) | E02, E05 | B rattrape aussi vite ou plus vite que D |
+| H5 | **Latence nominale.** Sans panne, B et D ajoutent une latence de l'ordre de l'intervalle de polling ; A et C restent quasi instantanés | E01 | La latence de B ou D est sans rapport avec l'intervalle de polling |
+| H6 | **Charge élevée.** Sous forte charge, D tient un débit de livraison plus élevé que B. C'est là que D apporte quelque chose | E07 | Le débit de B est supérieur ou égal à celui de D |
+| H7 | **Coût en ressources.** D consomme plus que B : un processus de plus, Redis, et plus d'écritures PostgreSQL (une mise à jour `published` en plus par message) | E01, E07 | Le coût de D est inférieur ou égal à celui de B |
+| H8 | **Complexité.** D est plus complexe que B : plus de processus, de modes de panne et de paramètres | Grille de complexité | Le score de D est inférieur ou égal à celui de B |
+
+Les runs de calibrage du 2026-11-28 vont dans le sens de H1, H5 et H7. Ils ne comptent pas : charge faible, une seule répétition, seuils non fixés.
+
+## 4. Mesures de succès
+
+Chaque mesure se calcule à partir des fichiers produits par `infra/run.sh`.
+
+| Mesure | Définition | Source | Critère | Seuil |
+|---|---|---|---|---|
+| **Taux de perte** | perdus / créés | `reconcile.json` | B et D : **= 0** | **0**. Ce n'est pas un seuil choisi : c'est l'invariant non négociable (`INVARIANTS.md`) |
+| Taux de doublons | paiements dupliqués / créés | `reconcile.json` | B et D : ≤ seuil | à calibrer |
+| Temps de rattrapage | dernière livraison d'un message créé pendant la panne, moins `fault_end` | `events.jsonl`, `receptions.json`, `payments.csv` | ≤ seuil | à calibrer |
+| Latence de bout en bout | p50, p95, p99 | `reconcile.json` | E01 : p95 ≤ seuil | à calibrer |
+| Débit soutenu | messages livrés par seconde pendant la charge | `receptions.json`, `events.jsonl` | E07 : D ≥ B, ou une marge | à calibrer |
+| CPU et mémoire | moyenne et maximum par conteneur, puis total par configuration | `stats.jsonl` | Surcoût de D par rapport à B ≤ budget VPS | à calibrer |
+| Écritures PostgreSQL | octets de WAL, commits et mises à jour **par message** | `pg_before.json`, `pg_after.json` | Surcoût par message ≤ seuil | à calibrer |
+| Mémoire Redis | maximum de `used_memory` | `redis.jsonl` | Sous la limite du conteneur, sans OOM kill | 256 Mo (D04) |
+| Complexité | score de la grille | grille, section 5 | Comparaison de D et B | grille à définir |
+
+Une hypothèse est tranchée sur **toutes les répétitions** d'un même scénario, pas sur un seul run. Le nombre de répétitions est à calibrer.
+
+## 5. Grille de complexité (à définir)
+
+Critères possibles, à choisir et à pondérer **avant** les mesures :
+
+| Critère | Mesure possible |
+|---|---|
+| Processus à exploiter | nombre de conteneurs applicatifs par configuration |
+| Composants d'infrastructure | PostgreSQL seul, ou PostgreSQL et Redis |
+| Modes de panne à surveiller | nombre de pannes qui changent le résultat (E02 à E06) |
+| Paramètres à régler | nombre de variables propres à la configuration |
+| Code propre à la configuration | lignes de code dans `src/delivery/`, `src/worker/`, `src/relay/` |
+| Opérations de reprise | actions manuelles nécessaires après une panne |
+
+## 6. À trancher ou à améliorer
+
+- [ ] Valider, reformuler, ajouter ou retirer les suppositions A1 à A9.
+- [ ] Valider, reformuler, ajouter ou retirer les hypothèses H1 à H8.
+- [ ] Faire une campagne de calibrage, puis fixer les seuils « à calibrer ».
+- [ ] Fixer les paramètres des expériences : débit, durée, moment et durée des pannes, nombre de répétitions.
+- [ ] Définir la grille de complexité et sa pondération.
+- [ ] Décider comment jouer E04 pour tester H2 (jobs en attente au moment du kill, voir C05).
+- [ ] Décider comment jouer E06 (crash seul ou avec une rétention courte, voir C01).
+- [ ] Reporter la version figée dans `docs/POC_CANVAS.md`.
