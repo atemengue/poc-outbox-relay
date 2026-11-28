@@ -16,9 +16,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## État actuel du dépôt
 
-Étapes 1 et 2 faites :
+Étapes 1, 2 et 3 faites :
 - `docker-compose.yml` (PostgreSQL 16, Redis 7 en `noeviction`, limites CPU/mémoire, healthchecks) et `migrations/001_init.sql`.
-- `src/config.ts` (validation, arrêt avec message clair), `src/db.ts` (pool + `withTransaction`), `src/http.ts` (helpers `node:http`), `src/main.ts` (aiguillage par `ROLE`, seul `mock-mail` est branché), `src/mock-mail/server.ts`.
+- `src/config.ts` (validation, arrêt avec message clair), `src/db.ts` (pool + `withTransaction`), `src/http.ts` (helpers `node:http`), `src/mock-mail/server.ts`.
+- `src/main.ts` : rôles `mock-mail`, `api`, `reconcile` branchés ; `relay`, `outbox-worker`, `bull-worker` pas encore.
+- Config A : `src/api/server.ts`, `src/domain/payment.ts`, `src/delivery/` (seul `fire_and_forget` existe), `src/mail/client.ts`, `src/analysis/reconcile.ts`.
+
+Architecture de la livraison : `recordPayment()` (domain) écrit `payments` dans une transaction et appelle une `DeliveryStrategy` à deux points d'extension, `inTransaction(client, payment)` (B, D : insert outbox) et `afterCommit(payment)` (A : appel direct ; C : `queue.add`). Une nouvelle config = une nouvelle stratégie dans `src/delivery/`, enregistrée dans `getDeliveryStrategy()`.
 
 Mets cette section à jour à chaque étape terminée.
 
@@ -60,6 +64,8 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
 - `npm start` : `tsx src/main.ts` (le rôle est choisi par `ROLE`, voir « Lancer »)
 - `npm run typecheck` : `tsc --noEmit`, seule vérification automatique
 - Pas de tests automatisés : `npm test` est le placeholder npm et échoue toujours.
+- `ROLE=reconcile npx tsx src/main.ts [--json]` : réconciliation base ↔ mock-mail (créés, livrés, perdus, doublons, délais). Nécessite le mock-mail lancé.
+- `./infra/check-step3.sh [N]` : preuve que le banc détecte les pertes de A (lance mock + API, panne au milieu). **Vide les tables et le journal du mock.**
 - `./infra/check-step1.sh` : vérifie la stack (healthy, limites, schéma, config Redis, ports hôtes). Sortie non nulle en cas d'échec.
 - `docker compose --profile tools up -d` : ajoute Adminer (http://localhost:8080, serveur `postgres`, `poc`/`poc`/`poc`). Hors mesures : l'arrêter pendant les runs (`docker compose stop adminer`).
 
@@ -131,6 +137,7 @@ DELIVERY_MODE=outbox_relay_bullmq
 DATABASE_URL=postgres://poc:poc@localhost:5432/poc
 REDIS_URL=redis://localhost:6379
 MAIL_URL=http://localhost:4000
+MAIL_TIMEOUT_MS=2000   # provisoire, à calibrer
 PORT=3000
 ```
 
@@ -147,7 +154,10 @@ ROLE=api           npx tsx src/main.ts   # port 3000
 ROLE=relay         npx tsx src/main.ts   # mode D
 ROLE=outbox-worker npx tsx src/main.ts   # mode B
 ROLE=bull-worker   npx tsx src/main.ts   # modes C et D
+ROLE=reconcile     npx tsx src/main.ts   # rapport de fin de run
 ```
+
+L'API répond 200 `{"status":"recorded"}` dès que le paiement est commité (même si le courriel échoue en A), 400 si le body est invalide, 409 si le `paymentId` existe déjà.
 
 ## Interfaces attendues
 

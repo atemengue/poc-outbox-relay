@@ -15,6 +15,7 @@ export const ROLES = [
   'relay',
   'outbox-worker',
   'bull-worker',
+  'reconcile',
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -24,6 +25,8 @@ export interface Config {
   databaseUrl: string;
   redisUrl: string;
   mailUrl: string;
+  /** Timeout de l'appel au tiers. Valeur provisoire, à calibrer. */
+  mailTimeoutMs: number;
   /** Port HTTP de l'API (PORT). */
   apiPort: number;
   /** Port HTTP du mock-mail, déduit de MAIL_URL pour éviter deux sources. */
@@ -54,6 +57,15 @@ function port(name: string, raw: string): number {
   return n;
 }
 
+function positiveInt(name: string): number {
+  const raw = required(name);
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new Error(`${name} : entier > 0 attendu, obtenu "${raw}"`);
+  }
+  return n;
+}
+
 function url(name: string): URL {
   const raw = required(name);
   try {
@@ -71,6 +83,7 @@ function load(): Config {
     databaseUrl: url('DATABASE_URL').toString(),
     redisUrl: url('REDIS_URL').toString(),
     mailUrl: mailUrl.toString().replace(/\/$/, ''),
+    mailTimeoutMs: positiveInt('MAIL_TIMEOUT_MS'),
     apiPort: port('PORT', required('PORT')),
     mockMailPort: port('MAIL_URL', mailUrl.port || (mailUrl.protocol === 'https:' ? '443' : '80')),
   };

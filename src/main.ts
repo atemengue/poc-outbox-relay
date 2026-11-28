@@ -4,14 +4,22 @@
 import { config } from './config.js';
 
 async function start(): Promise<void> {
-  console.log(`[main] ROLE=${config.role} DELIVERY_MODE=${config.deliveryMode}`);
+  // Sur stderr pour garder stdout propre (ROLE=reconcile -- --json).
+  console.error(`[main] ROLE=${config.role} DELIVERY_MODE=${config.deliveryMode}`);
 
   switch (config.role) {
     case 'mock-mail': {
       const { startMockMail } = await import('./mock-mail/server.js');
       return startMockMail(config.mockMailPort);
     }
-    case 'api':
+    case 'api': {
+      const { startApi } = await import('./api/server.js');
+      return startApi();
+    }
+    case 'reconcile': {
+      const { runReconcile } = await import('./analysis/reconcile.js');
+      return runReconcile(process.argv.slice(2));
+    }
     case 'relay':
     case 'outbox-worker':
     case 'bull-worker':

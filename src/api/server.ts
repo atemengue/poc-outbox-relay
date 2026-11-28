@@ -1,0 +1,47 @@
+// API : POST /webhooks/payment.
+//   200 {"status":"recorded"}  paiement enregistré (même si le courriel échoue en A)
+//   400                        body invalide
+//   409                        paymentId déjà enregistré
+
+import { createServer } from 'node:http';
+import { config } from '../config.js';
+import { closeDb } from '../db.js';
+import { getDeliveryStrategy } from '../delivery/index.js';
+import { parsePayment, recordPayment, ValidationError } from '../domain/payment.js';
+import { HttpError, readJson, sendJson } from '../http.js';
+
+const PG_UNIQUE_VIOLATION = '23505';
+
+export async function startApi(): Promise<void> {
+  // Résolue au démarrage : un mode non implémenté arrête le processus tout de suite.
+  const delivery = getDeliveryStrategy(config.deliveryMode);
+
+  const server = createServer((req, res) => {
+    const route = `${req.method} ${(req.url ?? '/').split('?')[0]}`;
+
+    (async () => {
+      if (route !== 'POST /webhooks/payment') {
+        return sendJson(res, 404, { error: `route inconnue : ${route}` });
+      }
+      const payment = parsePayment(await readJson(req));
+      await recordPayment(payment, delivery);
+      sendJson(res, 200, { status: 'recorded', paymentId: payment.id });
+    })().catch((err: unknown) => {
+      if (res.headersSent) return;
+      if (err instanceof ValidationError) return sendJson(res, 400, { error: err.message });
+      if (err instanceof HttpError) return sendJson(res, err.status, { error: err.message });
+      if ((err as { code?: string }).code === PG_UNIQUE_VIOLATION) {
+        return sendJson(res, 409, { error: 'paymentId déjà enregistré' });
+      }
+      console.error('[api]', err);
+      sendJson(res, 500, { error: 'erreur interne' });
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(config.apiPort, resolve));
+  console.log(`[api] écoute sur :${config.apiPort} (DELIVERY_MODE=${config.deliveryMode})`);
+
+  const stop = () => server.close(() => void closeDb().finally(() => process.exit(0)));
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+}
