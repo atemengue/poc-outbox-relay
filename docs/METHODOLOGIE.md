@@ -64,6 +64,8 @@ L'étape 3 sert de garde-fou : si le banc ne voit pas les pertes de la baseline,
 | 2026-11-28 | Rétention BullMQ : garder les `BULL_KEEP_JOBS` derniers jobs (provisoire : 1000) | Mémoire Redis bornée ; la déduplication `jobId` ne vaut que dans cette fenêtre. S'applique à C et D. |
 | 2026-11-28 | Relay en polling (`RELAY_POLL_INTERVAL_MS`, `RELAY_BATCH_SIZE`, provisoires : 500 ms et 10) | Même principe que le worker B, donc comparable. |
 | 2026-11-28 | D : pas de republication des lignes `published` ; AOF en paramètre de run | Une perte éventuelle de D en E04 devient un résultat mesuré. Pas de seuil à inventer. |
+| 2026-11-28 | Processus Node dans des conteneurs (une image, un service par rôle, un profil par config) | `docker stats` mesure chaque processus. Les scripts de preuve testent exactement ce qui sera mesuré. Docker Desktop (macOS) : les chiffres sont ceux de la VM Docker, à noter dans chaque run. |
+| 2026-11-28 | Pas de limites CPU/mémoire sur les conteneurs applicatifs | On observe la consommation réelle. Seuls PostgreSQL (1 CPU / 512 Mo) et Redis (0,5 CPU / 256 Mo) sont limités. |
 | 2026-11-28 | Réconciliation par `paymentId` | Clé commune aux 4 configs. Un renvoi avec un autre `messageId` reste compté comme doublon du même paiement. |
 
 ## 4. Protocole expérimental

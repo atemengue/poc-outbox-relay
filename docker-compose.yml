@@ -1,3 +1,39 @@
+# Configuration commune aux processus Node (ancres YAML réutilisées plus bas).
+x-app: &app
+  build: .
+  image: poc-outbox-relay-app
+  restart: "no"
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+# Variables lues dans le shell ou le .env (le shell l'emporte : les scripts de
+# preuve s'en servent pour raccourcir les délais). Les URL sont celles du
+# réseau Compose, pas celles de l'hôte.
+x-app-env: &app-env
+  DELIVERY_MODE: ${DELIVERY_MODE:?}
+  DATABASE_URL: postgres://poc:poc@postgres:5432/poc
+  REDIS_URL: redis://redis:6379
+  MAIL_URL: http://mock-mail:4000
+  PORT: ${PORT:?}
+  MAIL_TIMEOUT_MS: ${MAIL_TIMEOUT_MS:?}
+  OUTBOX_POLL_INTERVAL_MS: ${OUTBOX_POLL_INTERVAL_MS:?}
+  OUTBOX_BATCH_SIZE: ${OUTBOX_BATCH_SIZE:?}
+  RETRY_MAX_ATTEMPTS: ${RETRY_MAX_ATTEMPTS:?}
+  RETRY_BACKOFF_BASE_MS: ${RETRY_BACKOFF_BASE_MS:?}
+  BULL_CONCURRENCY: ${BULL_CONCURRENCY:?}
+  BULL_KEEP_JOBS: ${BULL_KEEP_JOBS:?}
+  RELAY_POLL_INTERVAL_MS: ${RELAY_POLL_INTERVAL_MS:?}
+  RELAY_BATCH_SIZE: ${RELAY_BATCH_SIZE:?}
+  IDEMPOTENCY: ${IDEMPOTENCY:?}
+
+x-app-health: &app-health
+  interval: 2s
+  timeout: 3s
+  retries: 15
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -43,6 +79,60 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+
+  # ── Processus applicatifs ───────────────────────────────────────────────
+  # Une image, un service par ROLE. Un profil par configuration, nommé comme
+  # DELIVERY_MODE, pour ne lancer que les processus utiles :
+  #   COMPOSE_PROFILES=outbox docker compose up -d --build
+  # Pas de limites de ressources (décision : on observe la consommation).
+  # Pas de redémarrage automatique : un crash (injecté ou non) reste visible.
+
+  mock-mail:
+    <<: *app
+    profiles: ["fire_and_forget", "outbox", "bullmq", "outbox_relay_bullmq"]
+    environment:
+      <<: *app-env
+      ROLE: mock-mail
+    ports:
+      - "4000:4000"
+    healthcheck:
+      <<: *app-health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health"]
+
+  api:
+    <<: *app
+    profiles: ["fire_and_forget", "outbox", "bullmq", "outbox_relay_bullmq"]
+    environment:
+      <<: *app-env
+      ROLE: api
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    healthcheck:
+      <<: *app-health
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$${PORT}/health"]
+
+  outbox-worker:
+    <<: *app
+    profiles: ["outbox"]
+    environment:
+      <<: *app-env
+      ROLE: outbox-worker
+
+  bull-worker:
+    <<: *app
+    profiles: ["bullmq", "outbox_relay_bullmq"]
+    environment:
+      <<: *app-env
+      ROLE: bull-worker
+
+  relay:
+    <<: *app
+    profiles: ["outbox_relay_bullmq"]
+    environment:
+      <<: *app-env
+      ROLE: relay
+      # Injection de panne pour E06 (test uniquement), voir src/relay/relay.ts.
+      FAULT_RELAY_CRASH_AFTER_ADD: ${FAULT_RELAY_CRASH_AFTER_ADD:-0}
 
   # Interface web PostgreSQL, hors mesures : ne démarre qu'avec
   #   docker compose --profile tools up -d

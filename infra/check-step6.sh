@@ -13,6 +13,7 @@
 # 5. Panne plus longue que les tentatives    → outbox `failed`, perdus.
 #
 # Délais raccourcis : paramètres de test, pas valeurs d'expérience.
+# Processus dans des conteneurs (docker-compose.yml), PostgreSQL et Redis lancés.
 # ATTENTION : vide les tables, le journal du mock et Redis, et arrête puis
 # redémarre le conteneur Redis.
 # Usage : ./infra/check-step6.sh [N]   (défaut 10)
@@ -26,9 +27,9 @@ export DELIVERY_MODE=outbox_relay_bullmq
 export RETRY_MAX_ATTEMPTS=10 RETRY_BACKOFF_BASE_MS=200
 
 start_base() { # mock + API + worker, base vidée
-  start mock mock-mail
-  start api api
-  start worker bull-worker "$@"
+  start mock-mail
+  start api
+  start bull-worker "$@"
   wait_http "$MAIL_URL/admin/receptions"
   wait_http "localhost:$PORT/"
   reset_all
@@ -36,7 +37,7 @@ start_base() { # mock + API + worker, base vidée
 
 echo "1. Panne du tiers puis rattrapage"
 start_base
-start relay relay
+start relay
 phase "tiers disponible" "$N"
 chaos 3600
 phase "tiers en panne  " "$N"
@@ -56,7 +57,7 @@ stop_all
 echo
 echo "2. Redis arrêté pendant les webhooks (C perdait ces paiements)"
 start_base
-start relay relay
+start relay
 phase "Redis disponible" "$N"
 docker compose stop redis > /dev/null 2>&1
 phase "Redis arrêté    " "$N"
@@ -77,12 +78,12 @@ stop_all
 echo
 echo "3. Crash du relay entre queue.add() et le marquage published (E06)"
 start_base
-start relay-crash relay FAULT_RELAY_CRASH_AFTER_ADD=1
+start relay FAULT_RELAY_CRASH_AFTER_ADD=1
 phase "paiements" "$N"
 sleep 2
-grep -h 'FAULT' "$LOGS/relay-crash.log" | sed 's/^/     /' || true
+logs relay | grep 'FAULT' | sed 's/^/     /' || true
 echo "     après le crash : $(outbox_count pending) pending, $(outbox_count sent) sent (le worker a pu marquer sent après le ROLLBACK)"
-start relay relay
+start relay
 wait_outbox_settled 60
 report_text
 check_report "$(report_json)" "$N" '[
@@ -95,7 +96,7 @@ for IDEM in off on; do
   echo
   echo "4. Doublon de livraison, IDEMPOTENCY=$IDEM, BULL_KEEP_JOBS=0"
   start_base IDEMPOTENCY=$IDEM BULL_KEEP_JOBS=0
-  start relay relay BULL_KEEP_JOBS=0
+  start relay BULL_KEEP_JOBS=0
   phase "paiements" "$N"
   wait_outbox_settled 60
   psql_exec "UPDATE outbox SET status = 'pending' WHERE status = 'sent'"
@@ -111,7 +112,7 @@ for IDEM in off on; do
       ["avec idempotence : aucun doublon",       r.duplicatedPayments, 0],
       ["livrés = N",                             r.delivered,          n],
     ]'
-    echo "     $(grep -c 'envoi sauté' "$LOGS/worker.log") envoi(s) sauté(s) par le worker (processed_messages)"
+    echo "     $(logs bull-worker | grep -c 'envoi sauté') envoi(s) sauté(s) par le worker (processed_messages)"
   fi
   stop_all
 done
@@ -120,7 +121,7 @@ echo
 echo "5. Panne plus longue que les tentatives (3 tentatives, backoff 100 ms × 2^n)"
 export RETRY_MAX_ATTEMPTS=3 RETRY_BACKOFF_BASE_MS=100
 start_base
-start relay relay
+start relay
 chaos 3600
 phase "tiers en panne" "$N"
 wait_outbox_settled 30

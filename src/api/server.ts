@@ -21,6 +21,7 @@ export async function startApi(): Promise<void> {
     const route = `${req.method} ${(req.url ?? '/').split('?')[0]}`;
 
     (async () => {
+      if (route === 'GET /health') return sendJson(res, 200, { status: 'ok' });
       if (route !== 'POST /webhooks/payment') {
         return sendJson(res, 404, { error: `route inconnue : ${route}` });
       }

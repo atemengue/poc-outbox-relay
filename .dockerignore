@@ -1,0 +1,8 @@
+node_modules
+.git
+.env
+docs
+infra
+load
+results
+migrations

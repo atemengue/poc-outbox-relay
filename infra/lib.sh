@@ -4,51 +4,44 @@
 
 export $(grep -v '^#' .env | sed 's/ *#.*//' | xargs)
 
-LOGS=$(mktemp -d)
-PIDS=()
+APP_SERVICES="mock-mail api outbox-worker bull-worker relay"
 
-cleanup() {
-  for pid in "${PIDS[@]}"; do kill -INT "$pid" 2>/dev/null || true; done
-  # Arrêt propre attendu ; au-delà de 10 s, arrêt forcé (et signalé) pour
-  # qu'un processus qui ne s'arrête pas ne bloque jamais le script.
-  local deadline=$((SECONDS + 10)) alive
-  while (( SECONDS < deadline )); do
-    alive=0
-    for pid in "${PIDS[@]}"; do kill -0 "$pid" 2>/dev/null && alive=1; done
-    (( alive == 0 )) && break
-    sleep 0.2
-  done
-  for pid in "${PIDS[@]}"; do
-    if kill -0 "$pid" 2>/dev/null; then
-      echo "  (processus $pid ne s'est pas arrêté : arrêt forcé)" >&2
-      pkill -KILL -P "$pid" 2>/dev/null || true
-      kill -KILL "$pid" 2>/dev/null || true
-    fi
-  done
-  wait 2>/dev/null || true
-}
-trap cleanup EXIT
+# Les processus applicatifs tournent dans des conteneurs (docker-compose.yml).
+# L'image est construite une fois par script.
+if ! out=$(docker compose build -q mock-mail 2>&1); then
+  echo "$out" >&2; echo "Construction de l'image échouée" >&2; exit 1
+fi
 
-# start <nom> <ROLE> [VAR=valeur…] : lance un processus en arrière-plan.
-# Les logs vont dans $LOGS/<nom>.log.
+# start <service> [SCALE=n] [VAR=valeur…] : démarre (ou recrée) un service.
+# Les VAR=valeur remplacent celles du .env pour ce service (interpolation
+# Compose : le shell l'emporte sur le .env).
 start() {
-  local name=$1 role=$2; shift 2
-  env "$@" ROLE="$role" npx tsx src/main.ts > "$LOGS/$name.log" 2>&1 &
-  PIDS+=($!)
+  local svc=$1 scale=1; shift
+  local vars=()
+  for kv in "$@"; do
+    if [[ $kv == SCALE=* ]]; then scale=${kv#SCALE=}; else vars+=("$kv"); fi
+  done
+  env "${vars[@]+"${vars[@]}"}" docker compose up -d --no-deps --scale "$svc=$scale" "$svc" > /dev/null 2>&1
 }
 
-# stop_all : arrête proprement tous les processus lancés par start.
+# logs <service> : journal du service (toutes ses instances).
+logs() { docker compose logs --no-log-prefix "$1" 2>/dev/null; }
+
+# stop_all : arrête et supprime les conteneurs applicatifs (SIGTERM, puis
+# SIGKILL après 10 s). PostgreSQL et Redis restent lancés.
 stop_all() {
-  cleanup
-  PIDS=()
+  docker compose stop -t 10 $APP_SERVICES > /dev/null 2>&1 || true
+  docker compose rm -f $APP_SERVICES > /dev/null 2>&1 || true
 }
+trap stop_all EXIT
+stop_all
 
 wait_http() { # attend qu'une URL réponde (n'importe quel code HTTP)
   for _ in $(seq 1 50); do
     curl -s -o /dev/null "$1" && return 0
     sleep 0.2
   done
-  echo "Pas de réponse sur $1 (logs : $LOGS)" >&2
+  echo "Pas de réponse sur $1 (voir : docker compose logs)" >&2
   exit 1
 }
 
@@ -141,6 +134,6 @@ check_report() {
 
 finish() {
   echo
-  if (( FAILED == 0 )); then echo "Résultat : tout est OK"; else echo "Résultat : $FAILED échec(s) (logs : $LOGS)"; fi
+  if (( FAILED == 0 )); then echo "Résultat : tout est OK"; else echo "Résultat : $FAILED échec(s) (voir : docker compose logs)"; fi
   (( FAILED == 0 ))
 }

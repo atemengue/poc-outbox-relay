@@ -6,6 +6,7 @@
 # rétabli. Attendu : chaque paiement envoyé pendant la panne est perdu, et la
 # réconciliation le voit.
 #
+# Processus dans des conteneurs (docker-compose.yml), PostgreSQL et Redis lancés.
 # ATTENTION : vide les tables (TRUNCATE) et le journal du mock, comme la
 # remise à zéro entre deux runs.
 #
@@ -20,8 +21,8 @@ N=${1:-10}
 export DELIVERY_MODE=fire_and_forget
 
 echo "Préparation"
-start mock mock-mail
-start api api
+start mock-mail
+start api
 wait_http "$MAIL_URL/admin/receptions"
 wait_http "localhost:$PORT/"
 reset_all

@@ -12,6 +12,7 @@
 # Les délais de retry sont raccourcis pour que le test dure quelques
 # secondes : ce sont des paramètres de test, pas des valeurs d'expérience.
 #
+# Processus dans des conteneurs (docker-compose.yml), PostgreSQL et Redis lancés.
 # ATTENTION : vide les tables et le journal du mock.
 # Usage : ./infra/check-step4.sh [N]   (défaut 10)
 
@@ -23,10 +24,9 @@ N=${1:-10}
 export DELIVERY_MODE=outbox
 
 echo "Scénario 1 : panne puis rattrapage (2 workers, backoff 200 ms × 2^n, 10 tentatives)"
-start mock mock-mail
-start api api
-start worker1 outbox-worker RETRY_BACKOFF_BASE_MS=200 RETRY_MAX_ATTEMPTS=10
-start worker2 outbox-worker RETRY_BACKOFF_BASE_MS=200 RETRY_MAX_ATTEMPTS=10
+start mock-mail
+start api
+start outbox-worker SCALE=2 RETRY_BACKOFF_BASE_MS=200 RETRY_MAX_ATTEMPTS=10
 wait_http "$MAIL_URL/admin/receptions"
 wait_http "localhost:$PORT/"
 reset_all
@@ -51,9 +51,9 @@ stop_all
 
 echo
 echo "Scénario 2 : panne plus longue que les tentatives (backoff 100 ms × 2^n, 3 tentatives)"
-start mock mock-mail
-start api api
-start worker1 outbox-worker RETRY_BACKOFF_BASE_MS=100 RETRY_MAX_ATTEMPTS=3
+start mock-mail
+start api
+start outbox-worker RETRY_BACKOFF_BASE_MS=100 RETRY_MAX_ATTEMPTS=3
 wait_http "$MAIL_URL/admin/receptions"
 wait_http "localhost:$PORT/"
 reset_all

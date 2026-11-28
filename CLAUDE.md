@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## État actuel du dépôt
 
-Étapes 1 à 6 faites (les 4 configurations existent) :
+Étapes 1 à 6 faites (les 4 configurations existent), et processus conteneurisés (début de l'étape 7) :
 - `docker-compose.yml` (PostgreSQL 16, Redis 7 en `noeviction`, limites CPU/mémoire, healthchecks) et `migrations/001_init.sql`.
 - `src/config.ts` (validation, arrêt avec message clair), `src/db.ts` (pool + `withTransaction`), `src/http.ts` (helpers `node:http`), `src/mock-mail/server.ts`.
 - `src/main.ts` : tous les rôles sont branchés (`mock-mail`, `api`, `reconcile`, `outbox-worker`, `bull-worker`, `relay`).
@@ -24,7 +24,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Config B : `src/delivery/outbox.ts` (`insertOutbox`, réutilisé en D), `src/worker/outbox-worker.ts`, `src/worker/retry.ts` (politique commune B/C/D), `migrations/002_outbox_next_attempt.sql`.
 - Config C : `src/queue.ts` (file `mail`, connexions ioredis, options des jobs), `src/delivery/bullmq.ts`, `src/worker/bull-worker.ts`.
 - Config D : `src/delivery/outbox-relay-bullmq.ts` (comme B côté API), `src/relay/relay.ts`, idempotence et marquage de l'outbox dans `src/worker/bull-worker.ts`.
-- Scripts de preuve : `infra/check-step{1,3,4,5,6}.sh`, fonctions communes dans `infra/lib.sh`.
+- Conteneurs : `Dockerfile`, `.dockerignore`, services applicatifs et profils dans `docker-compose.yml`.
+- Scripts de preuve : `infra/check-step{1,3,4,5,6}.sh` (pilotent les conteneurs), fonctions communes dans `infra/lib.sh`.
 
 Architecture de la livraison : `recordPayment()` (domain) écrit `payments` dans une transaction et appelle une `DeliveryStrategy` à deux points d'extension, `inTransaction(client, payment)` (B, D : insert outbox) et `afterCommit(payment)` (A : appel direct ; C : `queue.add`), plus `start()`/`stop()` facultatifs appelés par l'API au démarrage et à l'arrêt (C : ouvrir la connexion Redis). Une nouvelle config = une nouvelle stratégie dans `src/delivery/`, enregistrée dans `getDeliveryStrategy()`.
 
@@ -68,7 +69,7 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
 - `npm start` : `tsx src/main.ts` (le rôle est choisi par `ROLE`, voir « Lancer »)
 - `npm run typecheck` : `tsc --noEmit`, seule vérification automatique
 - Pas de tests automatisés : `npm test` est le placeholder npm et échoue toujours.
-- `ROLE=reconcile npx tsx src/main.ts [--json]` : réconciliation base ↔ mock-mail (créés, livrés, perdus, doublons, délais). Nécessite le mock-mail lancé.
+- `ROLE=reconcile npx tsx src/main.ts [--json]` : réconciliation base ↔ mock-mail (créés, livrés, perdus, doublons, délais). Tourne sur l'hôte et nécessite le mock-mail lancé.
 - `./infra/check-step3.sh [N]` : preuve que le banc détecte les pertes de A (lance mock + API, panne au milieu). **Vide les tables et le journal du mock.**
 - `./infra/check-step4.sh [N]` : preuve de B (rattrapage sans perte avec 2 workers, passage à `failed`). **Vide aussi les tables.**
 - `./infra/check-step5.sh [N]` : preuve de C (rattrapage d'une panne du tiers, **perte** quand Redis est coupé au `queue.add`, `failed`). **Vide les tables et Redis, arrête puis redémarre le conteneur Redis.**
@@ -165,19 +166,32 @@ IDEMPOTENCY=on                # worker D : processed_messages, on | off (E06)
 
 Limites des conteneurs : PostgreSQL 1 CPU / 512 Mo ; Redis 0,5 CPU / 256 Mo. La persistance Redis se règle par `REDIS_ARGS` (défaut `--appendonly no`).
 
-## Lancer (un terminal par processus)
+## Lancer
+
+Les processus Node tournent dans des conteneurs (une image `Dockerfile`, un service par `ROLE`), pour que `docker stats` mesure chacun. Un profil Compose par configuration, nommé comme `DELIVERY_MODE` :
+
+| Profil (`COMPOSE_PROFILES`) | Services lancés en plus de PostgreSQL et Redis |
+|---|---|
+| `fire_and_forget` | mock-mail, api |
+| `outbox` | mock-mail, api, outbox-worker |
+| `bullmq` | mock-mail, api, bull-worker |
+| `outbox_relay_bullmq` | mock-mail, api, relay, bull-worker |
 
 ```bash
-docker compose up -d
-export $(grep -v '^#' .env | sed 's/ *#.*//' | xargs)
-
-ROLE=mock-mail     npx tsx src/main.ts   # port 4000
-ROLE=api           npx tsx src/main.ts   # port 3000
-ROLE=relay         npx tsx src/main.ts   # mode D
-ROLE=outbox-worker npx tsx src/main.ts   # mode B
-ROLE=bull-worker   npx tsx src/main.ts   # modes C et D
-ROLE=reconcile     npx tsx src/main.ts   # rapport de fin de run
+export $(grep -v '^#' .env | sed 's/ *#.*//' | xargs)        # pour reconcile et curl depuis l'hôte
+export DELIVERY_MODE=outbox                                  # le mode ET le profil doivent correspondre
+COMPOSE_PROFILES=$DELIVERY_MODE docker compose up -d --build --wait
+docker compose logs -f api                                   # journaux d'un service
+docker stats $(docker compose ps -q)                         # CPU / mémoire par conteneur
+ROLE=reconcile npx tsx src/main.ts                           # rapport de fin de run (sur l'hôte)
+COMPOSE_PROFILES=$DELIVERY_MODE docker compose stop          # arrêt
 ```
+
+- Dans les conteneurs, les URL sont celles du réseau Compose (`postgres:5432`, `redis:6379`, `mock-mail:4000`), fixées dans `docker-compose.yml`. Les autres variables viennent du `.env`, et le **shell l'emporte** sur le `.env`. C'est ainsi que les scripts de preuve raccourcissent les délais.
+- **Le code est copié dans l'image** : après une modification de `src/`, relancer avec `--build`. Les scripts de preuve reconstruisent l'image à chaque lancement.
+- Pas de limites de ressources sur les conteneurs applicatifs (décision : on observe). Pas de redémarrage automatique : un crash reste visible.
+- `GET /health` (api, mock-mail) sert aux healthchecks.
+- On peut encore lancer un processus sur l'hôte pour déboguer (`ROLE=api npx tsx src/main.ts`, avec les URL `localhost` du `.env`), mais pas en même temps que son conteneur, car les ports 3000 et 4000 seraient déjà pris.
 
 L'API répond 200 `{"status":"recorded"}` dès que le paiement est commité (même si le courriel échoue en A), 400 si le body est invalide, 409 si le `paymentId` existe déjà.
 

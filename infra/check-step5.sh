@@ -11,6 +11,7 @@
 #   Attendu : jobs failed après RETRY_MAX_ATTEMPTS tentatives = perdus.
 #
 # Délais de retry raccourcis : paramètres de test, pas valeurs d'expérience.
+# Processus dans des conteneurs (docker-compose.yml), PostgreSQL et Redis lancés.
 # ATTENTION : vide les tables, le journal du mock et Redis (FLUSHALL), et
 # arrête puis redémarre le conteneur Redis.
 # Usage : ./infra/check-step5.sh [N]   (défaut 10)
@@ -23,9 +24,9 @@ N=${1:-10}
 export DELIVERY_MODE=bullmq
 
 start_all() { # start_all <RETRY_MAX_ATTEMPTS> <RETRY_BACKOFF_BASE_MS>
-  start mock mock-mail
-  start api api RETRY_MAX_ATTEMPTS="$1" RETRY_BACKOFF_BASE_MS="$2"
-  start worker bull-worker RETRY_MAX_ATTEMPTS="$1" RETRY_BACKOFF_BASE_MS="$2"
+  start mock-mail
+  start api RETRY_MAX_ATTEMPTS="$1" RETRY_BACKOFF_BASE_MS="$2"
+  start bull-worker RETRY_MAX_ATTEMPTS="$1" RETRY_BACKOFF_BASE_MS="$2"
   wait_http "$MAIL_URL/admin/receptions"
   wait_http "localhost:$PORT/"
   reset_all
@@ -69,7 +70,7 @@ check_report "$(report_json)" "$N" '[
   ["livrés = 2N (phases 1 et 3)",                             r.delivered, 2 * n],
 ]'
 echo "  Extrait du log de l'API pendant la coupure :"
-grep -m 2 'queue.add échoué' "$LOGS/api.log" | sed 's/^/    /' || true
+logs api | grep -m 2 'queue.add échoué' | sed 's/^/    /' || true
 stop_all
 
 echo

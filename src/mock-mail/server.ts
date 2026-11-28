@@ -81,6 +81,8 @@ export function createMockMailServer(): Server {
           await handleSend(body);
           return sendJson(res, 202, { status: 'accepted' });
         }
+        case 'GET /health':
+          return sendJson(res, 200, { status: 'ok' });
         case 'GET /admin/receptions':
           return sendJson(res, 200, {
             count: state.receptions.length,
