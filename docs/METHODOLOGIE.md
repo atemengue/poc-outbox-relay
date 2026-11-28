@@ -21,7 +21,7 @@ On suit l'« Ordre de construction » de `CLAUDE.md`, **une étape à la fois**.
 | 3 | Config A et réconciliation | Le banc **détecte** les pertes de A pendant une panne du tiers (`infra/check-step3.sh`) |
 | 4 | Config B | 0 perte après une panne du tiers (2 workers, 0 doublon) ; passage à `failed` quand la panne dépasse les tentatives (`infra/check-step4.sh`) |
 | 5 | Config C | 0 perte après une panne du tiers ; **perte** de chaque paiement reçu pendant une coupure de Redis ; `failed` après les tentatives (`infra/check-step5.sh`) |
-| 6 | Config D (relay et worker idempotent) | |
+| 6 | Config D (relay et worker idempotent) | 0 perte après une panne du tiers **et** une coupure de Redis ; crash du relay sans perte ni doublon ; doublon présent sans idempotence, absent avec ; `failed` (`infra/check-step6.sh`) |
 | 7 | Observabilité et scripts de panne | |
 | 8 | k6, campagne, analyse, ADR | |
 
@@ -60,6 +60,10 @@ L'étape 3 sert de garde-fou : si le banc ne voit pas les pertes de la baseline,
 | 2026-11-28 | BullMQ : rester en 6.x (installé : 6.7.10) | `CLAUDE.md` corrigé. Mêmes concepts qu'en 5.x (Queue, Worker, jobId, attempts, backoff). |
 | 2026-11-28 | C : `enableOfflineQueue: false` sur la connexion producteur | Redis coupé : `queue.add()` échoue tout de suite, le paiement reste commité, le courriel est perdu (faiblesse de C rendue explicite). Le webhook n'attend pas la reconnexion. |
 | 2026-11-28 | `BULL_CONCURRENCY` obligatoire (provisoire : 10) | Aligné sur `OUTBOX_BATCH_SIZE`. Différence avec B : B envoie un lot séquentiellement, BullMQ traite 10 jobs en parallèle. À calibrer et à documenter dans la comparaison. |
+| 2026-11-28 | Idempotence D : `processed_messages` + `jobId`, désactivable (`IDEMPOTENCY=on\|off`) | Permet E06 avec et sans idempotence. |
+| 2026-11-28 | Rétention BullMQ : garder les `BULL_KEEP_JOBS` derniers jobs (provisoire : 1000) | Mémoire Redis bornée ; la déduplication `jobId` ne vaut que dans cette fenêtre. S'applique à C et D. |
+| 2026-11-28 | Relay en polling (`RELAY_POLL_INTERVAL_MS`, `RELAY_BATCH_SIZE`, provisoires : 500 ms et 10) | Même principe que le worker B, donc comparable. |
+| 2026-11-28 | D : pas de republication des lignes `published` ; AOF en paramètre de run | Une perte éventuelle de D en E04 devient un résultat mesuré. Pas de seuil à inventer. |
 | 2026-11-28 | Réconciliation par `paymentId` | Clé commune aux 4 configs. Un renvoi avec un autre `messageId` reste compté comme doublon du même paiement. |
 
 ## 4. Protocole expérimental

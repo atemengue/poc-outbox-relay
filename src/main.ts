@@ -28,8 +28,10 @@ async function start(): Promise<void> {
       const { startBullWorker } = await import('./worker/bull-worker.js');
       return startBullWorker();
     }
-    case 'relay':
-      throw new Error(`ROLE=${config.role} pas encore implémenté`);
+    case 'relay': {
+      const { startRelay } = await import('./relay/relay.js');
+      return startRelay();
+    }
   }
 }
 

@@ -5,6 +5,7 @@ import type { DeliveryStrategy } from '../domain/payment.js';
 import { fireAndForget } from './fire-and-forget.js';
 import { bullmq } from './bullmq.js';
 import { outbox } from './outbox.js';
+import { outboxRelayBullmq } from './outbox-relay-bullmq.js';
 
 export function getDeliveryStrategy(mode: DeliveryMode): DeliveryStrategy {
   switch (mode) {
@@ -15,6 +16,6 @@ export function getDeliveryStrategy(mode: DeliveryMode): DeliveryStrategy {
     case 'bullmq':
       return bullmq;
     case 'outbox_relay_bullmq':
-      throw new Error(`DELIVERY_MODE=${mode} pas encore implémenté`);
+      return outboxRelayBullmq;
   }
 }

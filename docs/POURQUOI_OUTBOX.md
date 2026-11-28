@@ -61,4 +61,6 @@ L'outbox n'est pas gratuite, et c'est ce que le POC mesure :
 
 L'outbox seule (B) résout déjà la perte de messages : c'est la remarque du professeur sur le livrable 1. D garde l'outbox pour la garantie, mais délègue l'envoi à BullMQ : le relay recopie les lignes `pending` dans Redis, puis BullMQ gère retries, backoff et parallélisme.
 
+Ce que D garde de B : si Redis est coupé, `queue.add()` échoue dans la transaction du relay. Celle-ci est annulée, les lignes restent `pending`, et le relay les publie quand Redis revient. En C, le même incident perd le courriel.
+
 Question posée par le POC : **ce que BullMQ ajoute vaut-il la complexité et les ressources en plus ?** Cela inclut un processus de plus, Redis, et de nouveaux cas de panne (E04, E05, E06).

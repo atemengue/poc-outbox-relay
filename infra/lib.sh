@@ -9,6 +9,22 @@ PIDS=()
 
 cleanup() {
   for pid in "${PIDS[@]}"; do kill -INT "$pid" 2>/dev/null || true; done
+  # Arrêt propre attendu ; au-delà de 10 s, arrêt forcé (et signalé) pour
+  # qu'un processus qui ne s'arrête pas ne bloque jamais le script.
+  local deadline=$((SECONDS + 10)) alive
+  while (( SECONDS < deadline )); do
+    alive=0
+    for pid in "${PIDS[@]}"; do kill -0 "$pid" 2>/dev/null && alive=1; done
+    (( alive == 0 )) && break
+    sleep 0.2
+  done
+  for pid in "${PIDS[@]}"; do
+    if kill -0 "$pid" 2>/dev/null; then
+      echo "  (processus $pid ne s'est pas arrêté : arrêt forcé)" >&2
+      pkill -KILL -P "$pid" 2>/dev/null || true
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  done
   wait 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -87,6 +103,21 @@ wait_drained() {
   done
   echo "  (encore $(outbox_count pending) ligne(s) pending après $1 s)"
 }
+
+# wait_outbox_settled <timeout_s> : attend qu'aucune ligne ne soit `pending`
+# ni `published` (config D : publiée mais pas encore envoyée).
+wait_outbox_settled() {
+  local deadline=$((SECONDS + $1)) n
+  while (( SECONDS < deadline )); do
+    n=$(docker compose exec -T postgres psql -U poc -d poc -tAc \
+      "SELECT count(*) FROM outbox WHERE status IN ('pending', 'published')")
+    [[ "$n" == "0" ]] && return 0
+    sleep 0.5
+  done
+  echo "  (encore $n ligne(s) pending/published après $1 s)"
+}
+
+psql_exec() { docker compose exec -T postgres psql -U poc -d poc -qc "$1"; }
 
 report_json() { ROLE=reconcile npx tsx src/main.ts --json 2>/dev/null; }
 report_text() { ROLE=reconcile npx tsx src/main.ts 2>/dev/null | sed 's/^/  /'; }

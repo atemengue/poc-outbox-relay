@@ -37,6 +37,14 @@ export interface Config {
   retryBackoffBaseMs: number;
   /** Worker BullMQ (C, D) : jobs traités en parallèle par processus. Provisoire. */
   bullConcurrency: number;
+  /** Jobs terminés (et échoués) conservés dans Redis (C, D). 0 = supprimés tout de suite. Provisoire. */
+  bullKeepJobs: number;
+  /** Relay D : pause entre deux lectures de l'outbox quand il n'y a rien à faire. Provisoire. */
+  relayPollIntervalMs: number;
+  /** Relay D : lignes publiées par transaction. Provisoire. */
+  relayBatchSize: number;
+  /** Worker D : idempotence par processed_messages (IDEMPOTENCY=on|off, pour E06). */
+  idempotency: boolean;
   /** Port HTTP de l'API (PORT). */
   apiPort: number;
   /** Port HTTP du mock-mail, déduit de MAIL_URL pour éviter deux sources. */
@@ -76,6 +84,15 @@ function positiveInt(name: string): number {
   return n;
 }
 
+function nonNegativeInt(name: string): number {
+  const raw = required(name);
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) {
+    throw new Error(`${name} : entier >= 0 attendu, obtenu "${raw}"`);
+  }
+  return n;
+}
+
 function url(name: string): URL {
   const raw = required(name);
   try {
@@ -99,6 +116,10 @@ function load(): Config {
     retryMaxAttempts: positiveInt('RETRY_MAX_ATTEMPTS'),
     retryBackoffBaseMs: positiveInt('RETRY_BACKOFF_BASE_MS'),
     bullConcurrency: positiveInt('BULL_CONCURRENCY'),
+    bullKeepJobs: nonNegativeInt('BULL_KEEP_JOBS'),
+    relayPollIntervalMs: positiveInt('RELAY_POLL_INTERVAL_MS'),
+    relayBatchSize: positiveInt('RELAY_BATCH_SIZE'),
+    idempotency: oneOf('IDEMPOTENCY', ['on', 'off'] as const) === 'on',
     apiPort: port('PORT', required('PORT')),
     mockMailPort: port('MAIL_URL', mailUrl.port || (mailUrl.protocol === 'https:' ? '443' : '80')),
   };

@@ -7,22 +7,21 @@
 // corriger, c'est ce que la config D doit résoudre.
 
 import { randomUUID } from 'node:crypto';
-import type { Queue } from 'bullmq';
 import { CONFIRMATION_EMAIL, confirmationPayload, type DeliveryStrategy } from '../domain/payment.js';
-import { openMailQueue, mailJobOptions, type MailJobData } from '../queue.js';
+import { openMailQueue, mailJobOptions, type MailJobData, type MailQueueHandle } from '../queue.js';
 
-let queue: Queue<MailJobData> | undefined;
+let handle: MailQueueHandle | undefined;
 
 export const bullmq: DeliveryStrategy = {
   // La connexion doit être prête AVANT le premier add() : avec
   // enableOfflineQueue = false, une connexion encore en cours d'ouverture
   // ferait échouer l'initialisation de BullMQ, et tous les add() suivants.
   async start() {
-    queue = await openMailQueue('api');
+    handle = await openMailQueue('api');
   },
 
   async stop() {
-    await queue?.close();
+    await handle?.close();
   },
 
   async inTransaction() {},
@@ -35,8 +34,8 @@ export const bullmq: DeliveryStrategy = {
       payload: confirmationPayload(payment),
     };
     try {
-      if (!queue) throw new Error('file non initialisée (start() non appelé)');
-      await queue.add(CONFIRMATION_EMAIL, data, mailJobOptions());
+      if (!handle) throw new Error('file non initialisée (start() non appelé)');
+      await handle.queue.add(CONFIRMATION_EMAIL, data, mailJobOptions());
     } catch (err) {
       console.error(`[api] queue.add échoué, courriel perdu (paiement ${payment.id}) :`, (err as Error).message);
     }

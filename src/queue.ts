@@ -39,15 +39,17 @@ export function createWorkerConnection(): Redis {
  * BullMQ : attempts = nombre TOTAL de tentatives ; backoff exponentiel
  * = base × 2^(échecs - 1), la même formule que backoffDelayMs.
  *
- * Rétention des jobs terminés : défaut BullMQ (tout est gardé dans Redis).
- * Choix non tranché, à décider avant D et E07 : voir CLAUDE.md.
+ * Rétention (décision du 2026-11-28) : les BULL_KEEP_JOBS derniers jobs
+ * terminés et échoués restent dans Redis. La déduplication par jobId (D) ne
+ * vaut que pour un job encore présent : au-delà, seule l'idempotence du
+ * worker évite un doublon.
  */
 export function mailJobOptions(): JobsOptions {
   return {
     attempts: config.retryMaxAttempts,
     backoff: { type: 'exponential', delay: config.retryBackoffBaseMs },
-    removeOnComplete: false,
-    removeOnFail: false,
+    removeOnComplete: config.bullKeepJobs === 0 ? true : config.bullKeepJobs,
+    removeOnFail: config.bullKeepJobs === 0 ? true : config.bullKeepJobs,
   };
 }
 
@@ -56,7 +58,13 @@ export function mailJobOptions(): JobsOptions {
  * Échoue si Redis est injoignable au démarrage : le processus s'arrête avec
  * un message clair plutôt que de démarrer dans un état où tout add() échoue.
  */
-export async function openMailQueue(owner: string): Promise<Queue<MailJobData>> {
+export interface MailQueueHandle {
+  queue: Queue<MailJobData>;
+  /** Ferme la file ET la connexion : BullMQ ne ferme pas une connexion fournie. */
+  close(): Promise<void>;
+}
+
+export async function openMailQueue(owner: string): Promise<MailQueueHandle> {
   const connection = createProducerConnection();
   // Sans listener, une erreur de connexion ferait planter le processus.
   connection.on('error', (err) => console.error(`[${owner}] redis :`, err.message));
@@ -70,5 +78,11 @@ export async function openMailQueue(owner: string): Promise<Queue<MailJobData>> 
   const queue = new Queue<MailJobData>(MAIL_QUEUE, { connection });
   queue.on('error', (err) => console.error(`[${owner}] queue :`, err.message));
   await queue.waitUntilReady();
-  return queue;
+  return {
+    queue,
+    async close() {
+      await queue.close();
+      await connection.quit().catch(() => connection.disconnect());
+    },
+  };
 }
