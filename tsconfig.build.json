@@ -1,0 +1,12 @@
+{
+  // Compilation pour l'image Docker : src/ → dist/ (JavaScript ESM).
+  // tsconfig.json reste en noEmit pour le typecheck et tsx sur l'hôte.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "sourceMap": true
+  },
+  "include": ["src"]
+}
