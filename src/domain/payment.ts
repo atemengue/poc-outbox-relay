@@ -4,6 +4,7 @@
 
 import type pg from 'pg';
 import { withTransaction } from '../db.js';
+import { crashIfArmed } from '../fault.js';
 import { isObject, isUuid } from '../http.js';
 
 export interface Payment {
@@ -44,6 +45,9 @@ export function parsePayment(body: unknown): Payment {
   };
 }
 
+/** Point de panne E03 : entre le COMMIT du paiement et afterCommit(). */
+export const FAULT_AFTER_COMMIT = 'api-crash-after-commit';
+
 export async function recordPayment(payment: Payment, delivery: DeliveryStrategy): Promise<void> {
   await withTransaction(async (client) => {
     await client.query(
@@ -52,6 +56,9 @@ export async function recordPayment(payment: Payment, delivery: DeliveryStrategy
     );
     await delivery.inTransaction(client, payment);
   });
+  // E03 : un crash ici perd l'envoi en A et le queue.add() en C ; en B et D,
+  // la ligne outbox est déjà commitée.
+  crashIfArmed(FAULT_AFTER_COMMIT, `après le COMMIT du paiement ${payment.id}`);
   await delivery.afterCommit(payment);
 }
 

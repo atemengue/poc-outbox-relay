@@ -22,7 +22,7 @@ On suit l'« Ordre de construction » de `CLAUDE.md`, **une étape à la fois**.
 | 4 | Config B | 0 perte après une panne du tiers (2 workers, 0 doublon) ; passage à `failed` quand la panne dépasse les tentatives (`infra/check-step4.sh`) |
 | 5 | Config C | 0 perte après une panne du tiers ; **perte** de chaque paiement reçu pendant une coupure de Redis ; `failed` après les tentatives (`infra/check-step5.sh`) |
 | 6 | Config D (relay et worker idempotent) | 0 perte après une panne du tiers **et** une coupure de Redis ; crash du relay sans perte ni doublon ; doublon présent sans idempotence, absent avec ; `failed` (`infra/check-step6.sh`) |
-| 7 | Observabilité et scripts de panne | |
+| 7 | Observabilité et scripts de panne | Un run par type de panne (E01 à E06) produit son dossier `results/` complet, avec la panne visible dans `events.jsonl` (`infra/run.sh`) |
 | 8 | k6, campagne, analyse, ADR | |
 
 La preuve attendue des étapes 4 à 8 est à écrire au début de chaque étape.

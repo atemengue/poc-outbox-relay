@@ -25,6 +25,7 @@ import { config } from '../config.js';
 import { closeDb, withTransaction } from '../db.js';
 import { mailJobOptions, openMailQueue, type MailJobData } from '../queue.js';
 import type { Queue } from 'bullmq';
+import { crashIfArmed, registerFault } from '../fault.js';
 
 interface OutboxRow {
   id: string;
@@ -33,10 +34,10 @@ interface OutboxRow {
   payload: Record<string, unknown>;
 }
 
-// Injection de panne pour E06, test uniquement : avec
-// FAULT_RELAY_CRASH_AFTER_ADD=1, le processus s'arrête net après les
-// queue.add() du premier lot non vide, AVANT le COMMIT qui marque `published`.
-const crashAfterAdd = process.env.FAULT_RELAY_CRASH_AFTER_ADD === '1';
+// Injection de panne pour E06 (src/fault.ts) : une fois armé
+// (FAULT_RELAY_CRASH_AFTER_ADD=1 ou SIGUSR2), le processus s'arrête net après
+// les queue.add() du prochain lot non vide, AVANT le COMMIT qui marque `published`.
+const FAULT = 'relay-crash-after-add';
 
 async function publishBatch(queue: Queue<MailJobData>): Promise<number> {
   return withTransaction(async (client) => {
@@ -61,10 +62,7 @@ async function publishBatch(queue: Queue<MailJobData>): Promise<number> {
       await queue.add(row.type, data, { ...mailJobOptions(), jobId: row.id });
     }
 
-    if (crashAfterAdd) {
-      console.error(`[relay] FAULT_RELAY_CRASH_AFTER_ADD : arrêt après ${rows.length} add(), avant COMMIT`);
-      process.exit(137);
-    }
+    crashIfArmed(FAULT, `après ${rows.length} add(), avant COMMIT`);
 
     await client.query(
       "UPDATE outbox SET status = 'published', published_at = now() WHERE id = ANY($1::uuid[])",
@@ -81,6 +79,7 @@ export async function startRelay(): Promise<void> {
     throw new Error(`ROLE=relay ne sert qu'en DELIVERY_MODE=outbox_relay_bullmq (actuel : ${config.deliveryMode})`);
   }
 
+  registerFault(FAULT, 'FAULT_RELAY_CRASH_AFTER_ADD');
   const handle = await openMailQueue('relay');
 
   let stopping = false;

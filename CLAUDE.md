@@ -18,7 +18,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## État actuel du dépôt
 
-Étapes 1 à 6 faites (les 4 configurations existent), et processus conteneurisés (début de l'étape 7) :
+Étapes 1 à 6 faites (les 4 configurations existent). Étape 7 en cours : conteneurs, script de run, pannes E02 à E06 et collecte faits ; reste l'éventuel `prom-client` :
 - `docker-compose.yml` (PostgreSQL 16, Redis 7 en `noeviction`, limites CPU/mémoire, healthchecks) et `migrations/001_init.sql`.
 - `src/config.ts` (validation, arrêt avec message clair), `src/db.ts` (pool + `withTransaction`), `src/http.ts` (helpers `node:http`), `src/mock-mail/server.ts`.
 - `src/main.ts` : tous les rôles sont branchés (`mock-mail`, `api`, `reconcile`, `outbox-worker`, `bull-worker`, `relay`).
@@ -27,7 +27,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Config C : `src/queue.ts` (file `mail`, connexions ioredis, options des jobs), `src/delivery/bullmq.ts`, `src/worker/bull-worker.ts`.
 - Config D : `src/delivery/outbox-relay-bullmq.ts` (comme B côté API), `src/relay/relay.ts`, idempotence et marquage de l'outbox dans `src/worker/bull-worker.ts`.
 - Conteneurs : `Dockerfile` (multi-étapes, JS précompilé), `tsconfig.build.json`, `.dockerignore`, services applicatifs et profils dans `docker-compose.yml`.
-- Scripts de preuve : `infra/check-step{1,3,4,5,6}.sh` (pilotent les conteneurs), fonctions communes dans `infra/lib.sh`.
+- Scripts de preuve : `infra/check-step{1,3,4,5,6}.sh` (pilotent les conteneurs)
+- Runs d'expérience : `infra/run.sh` (charge k6, panne programmée, échantillonnage, collecte dans `results/<run>/`), `load/webhook.js`, `src/fault.ts` (pannes E03 et E06 armées par SIGUSR2), fonctions communes dans `infra/lib.sh`.
 
 Architecture de la livraison : `recordPayment()` (domain) écrit `payments` dans une transaction et appelle une `DeliveryStrategy` à deux points d'extension, `inTransaction(client, payment)` (B, D : insert outbox) et `afterCommit(payment)` (A : appel direct ; C : `queue.add`), plus `start()`/`stop()` facultatifs appelés par l'API au démarrage et à l'arrêt (C : ouvrir la connexion Redis). Une nouvelle config = une nouvelle stratégie dans `src/delivery/`, enregistrée dans `getDeliveryStrategy()`.
 
@@ -77,6 +78,9 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
 - `./infra/check-step4.sh [N]` : preuve de B (rattrapage sans perte avec 2 workers, passage à `failed`). **Vide aussi les tables.**
 - `./infra/check-step5.sh [N]` : preuve de C (rattrapage d'une panne du tiers, **perte** quand Redis est coupé au `queue.add`, `failed`). **Vide les tables et Redis, arrête puis redémarre le conteneur Redis.**
 - `./infra/check-step6.sh [N]` : preuve de D (panne du tiers, coupure de Redis sans perte, crash du relay, doublon avec et sans idempotence, `failed`). **Mêmes effets que check-step5.**
+- `infra/run.sh [répétition]` : un run d'expérience. Les variables sont décrites en tête du script. Exemple :
+  `EXPERIMENT=E02 DELIVERY_MODE=outbox RATE=10 DURATION=30s FAULT_AT_S=5 DOWN_S=10 SETTLE_TIMEOUT_S=120 ./infra/run.sh`
+  Il produit `results/<date>_<E>_<config>_r<n>/` : `context.json`, `events.jsonl`, `stats.jsonl`, `redis.jsonl`, `pg_before/after.json`, `receptions.json`, `outbox.csv`, `payments.csv`, `reconcile.json`, `k6-summary.json`, `logs/` et `summary.txt`. **Vide les tables et Redis.**
 - `./infra/check-step1.sh` : vérifie la stack (healthy, limites, schéma, config Redis, ports hôtes). Sortie non nulle en cas d'échec.
 - `docker compose --profile tools up -d` : ajoute Adminer (http://localhost:8080, serveur `postgres`, `poc`/`poc`/`poc`). Hors mesures : l'arrêter pendant les runs (`docker compose stop adminer`).
 
@@ -167,7 +171,7 @@ RELAY_BATCH_SIZE=10           # relay D, provisoire
 IDEMPOTENCY=on                # worker D : processed_messages, on | off (E06)
 ```
 
-Limites des conteneurs : PostgreSQL 1 CPU / 512 Mo ; Redis 0,5 CPU / 256 Mo. La persistance Redis se règle par `REDIS_ARGS` (défaut `--appendonly no`).
+Limites des conteneurs : PostgreSQL 1 CPU / 512 Mo ; Redis 0,5 CPU / 256 Mo. La persistance Redis se règle par `REDIS_ARGS`. Par défaut, **aucune** persistance (`--appendonly no --save ""`, D24) ; avec AOF : `REDIS_ARGS=--appendonly yes`.
 
 ## Lancer
 

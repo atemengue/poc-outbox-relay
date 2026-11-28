@@ -63,8 +63,10 @@ services:
     # noeviction : BullMQ ne doit jamais perdre de clés par éviction.
     # Pas de --maxmemory (choix voulu) : à 256M le conteneur est tué par
     # Docker (OOM) et ce cas est mesuré comme un crash de Redis.
-    # REDIS_ARGS règle la persistance (défaut : pas d'AOF).
-    command: redis-server --maxmemory-policy noeviction ${REDIS_ARGS:---appendonly no}
+    # REDIS_ARGS règle la persistance. Défaut : AUCUNE (ni AOF, ni snapshot RDB :
+    # sans --save "", Redis sauvegarde un RDB à l'arrêt et ne perd rien).
+    # Avec AOF : REDIS_ARGS=--appendonly yes (décision du 2026-11-28, E04).
+    command: redis-server --maxmemory-policy noeviction ${REDIS_ARGS:---appendonly no --save ""}
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
@@ -105,6 +107,8 @@ services:
     environment:
       <<: *app-env
       ROLE: api
+      # Injection de panne pour E03 (test uniquement), voir src/fault.ts.
+      FAULT_API_CRASH_AFTER_COMMIT: ${FAULT_API_CRASH_AFTER_COMMIT:-0}
     ports:
       - "${PORT:-3000}:${PORT:-3000}"
     healthcheck:
@@ -133,6 +137,22 @@ services:
       ROLE: relay
       # Injection de panne pour E06 (test uniquement), voir src/relay/relay.ts.
       FAULT_RELAY_CRASH_AFTER_ADD: ${FAULT_RELAY_CRASH_AFTER_ADD:-0}
+
+  # Générateur de charge (k6), lancé par infra/run.sh :
+  #   docker compose run --rm k6 run /load/webhook.js
+  # Il tourne dans la VM Docker comme le reste : sa consommation est mesurée
+  # aussi (conteneur à part) et pèse pareil pour toutes les configs.
+  k6:
+    image: grafana/k6:1.0.0
+    profiles: ["load"]
+    environment:
+      API_URL: http://api:${PORT:-3000}
+      RATE: ${RATE:-}
+      DURATION: ${DURATION:-}
+      VUS: ${VUS:-}
+    volumes:
+      - ./load:/load:ro
+      - ./results:/results
 
   # Interface web PostgreSQL, hors mesures : ne démarre qu'avec
   #   docker compose --profile tools up -d

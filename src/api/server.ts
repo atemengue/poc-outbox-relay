@@ -7,7 +7,8 @@ import { createServer } from 'node:http';
 import { config } from '../config.js';
 import { closeDb } from '../db.js';
 import { getDeliveryStrategy } from '../delivery/index.js';
-import { parsePayment, recordPayment, ValidationError } from '../domain/payment.js';
+import { FAULT_AFTER_COMMIT, parsePayment, recordPayment, ValidationError } from '../domain/payment.js';
+import { registerFault } from '../fault.js';
 import { HttpError, readJson, sendJson } from '../http.js';
 
 const PG_UNIQUE_VIOLATION = '23505';
@@ -16,6 +17,7 @@ export async function startApi(): Promise<void> {
   // Résolue au démarrage : un mode non implémenté arrête le processus tout de suite.
   const delivery = getDeliveryStrategy(config.deliveryMode);
   await delivery.start?.();
+  registerFault(FAULT_AFTER_COMMIT, 'FAULT_API_CRASH_AFTER_COMMIT');
 
   const server = createServer((req, res) => {
     const route = `${req.method} ${(req.url ?? '/').split('?')[0]}`;

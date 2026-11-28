@@ -32,6 +32,10 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
 | D18 | Mesure | Processus Node dans des conteneurs |
 | D19 | Mesure | Pas de limites sur les conteneurs applicatifs |
 | D20 | Mesure | JavaScript précompilé dans les conteneurs |
+| D21 | Mesure | Collecte externe des ressources (docker stats, PostgreSQL, Redis), pas de prom-client pour l'instant |
+| D22 | Mesure | Échantillonnage `SAMPLE_INTERVAL_S`, provisoire 1 s |
+| D23 | Mesure | Dossiers de run `results/<date>_<E>_<config>_r<n>/` |
+| D24 | E04 | Redis sans aucune persistance par défaut ; panne `REDIS_FAULT=stop\|kill` |
 
 ---
 
@@ -220,6 +224,46 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
   | mock-mail | 46,4 Mo | 18,9 Mo |
   | image | 302 Mo | 278 Mo |
 
+### D21 : Source des métriques de ressources
+
+- **Options.**
+  1. Collecte externe : `docker stats` échantillonné, statistiques PostgreSQL avant et après, Redis `INFO`.
+  2. Ajouter `prom-client` dans chaque processus (endpoint `/metrics`).
+- **Choix.** Option 1. `prom-client` viendra plus tard si un besoin apparaît.
+- **Conséquences.** Les mesures de `CLAUDE.md` sont couvertes sans toucher au code applicatif :
+  - CPU et mémoire par conteneur ;
+  - écritures PostgreSQL (WAL, commits, insertions et mises à jour) ;
+  - taille de la base ;
+  - mémoire Redis.
+
+  Il n'y a en revanche aucune métrique interne aux processus (heap, délai de la boucle d'événements).
+
+### D22 : Intervalle d'échantillonnage
+
+- **Choix.** `SAMPLE_INTERVAL_S`, provisoire 1 s.
+- **Conséquences.** L'intervalle **réel** est plus long, environ 3,2 s (constat C04). Il est consigné dans chaque `summary.txt`.
+
+### D23 : Nommage des dossiers de run
+
+- **Options.**
+  1. `<date>_<E>_<config>_r<n>`.
+  2. Arborescence `<E>/<config>/r<n>`.
+- **Choix.** Option 1, par exemple `results/20261128-042633_E02_outbox_r1/`.
+- **Conséquences.** Les dossiers se trient par date. Une nouvelle exécution n'écrase jamais un run existant.
+
+### D24 : Persistance de Redis et type de panne pour E04
+
+- **Contexte.** Même avec `--appendonly no`, Redis garde ses instantanés RDB (`save 3600 1 300 100 60 10000`). Un arrêt propre sauvegarde donc les données, et « sans AOF » ne perdait rien.
+- **Options.**
+  1. Aucune persistance par défaut, et un type de panne en paramètre.
+  2. Garder RDB, avec une panne de type `kill`.
+  3. Tout en paramètres.
+- **Choix.** Option 1 :
+  - `REDIS_ARGS` vaut par défaut `--appendonly no --save ""` ;
+  - E04 prend `REDIS_FAULT=stop|kill` ;
+  - les runs « avec AOF » passent `REDIS_ARGS=--appendonly yes`.
+- **Conséquences.** Sans persistance, tout redémarrage de Redis vide la file.
+
 ---
 
 ## Choix d'implémentation
@@ -244,6 +288,11 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
 | I16 | Node en PID 1 dans les conteneurs (sans `npx`), pas de redémarrage automatique | SIGTERM arrive au processus ; un crash reste visible | `Dockerfile`, `docker-compose.yml` |
 | I17 | `GET /health` sur l'API et le mock | Healthchecks Compose | `src/api/`, `src/mock-mail/` |
 | I18 | Adminer dans un profil `tools`, désactivé par défaut | Visualisation sans fausser les mesures | `docker-compose.yml` |
+| I19 | k6 **dans un conteneur** (`grafana/k6:1.0.0`, profil `load`), sur le réseau Compose | Rien à installer sur l'hôte. Il tourne dans la VM, pèse pareil pour toutes les configs, et sa consommation n'est pas échantillonnée (conteneur ponctuel) | `docker-compose.yml`, `load/webhook.js` |
+| I20 | Charge à débit constant (`constant-arrival-rate`), `VUS` = `RATE` par défaut | k6 garde le débit même si l'API ralentit | `load/webhook.js` |
+| I21 | Pannes E03 et E06 **armées par SIGUSR2** pendant le run (ou par variable au démarrage) ; le processus s'arrête net avec le code 137 | Choisir le moment exact de la panne sans redémarrer le conteneur | `src/fault.ts` |
+| I22 | Le `.env` ne fournit que des valeurs **par défaut** aux scripts ; le shell l'emporte | Bug trouvé au premier run : `DELIVERY_MODE` et tous les paramètres de run étaient écrasés par le `.env` | `infra/lib.sh` |
+| I23 | `pg_stat_reset()` au début de chaque run, plus des instantanés PostgreSQL avant et après (WAL, commits, tuples, tailles) | Les écarts mesurés ne contiennent que le run | `infra/run.sh` |
 
 ## Constats
 
@@ -258,6 +307,14 @@ Observé dans `infra/check-step6.sh` : 6 `add()`, crash, puis 6 lignes `sent`, s
 ### C02 : Deux workers B sans doublon
 
 Deux workers B en parallèle ne produisent aucun doublon. Le test ne prouve pas le rôle propre de `SKIP LOCKED`, qui est d'éviter qu'un worker **attende** l'autre, et il ne mesure pas cette attente.
+
+### C04 : L'échantillonnage réel est plus lent que demandé
+
+Un appel `docker stats --no-stream` prend environ 2 à 3 s. Avec `SAMPLE_INTERVAL_S=1`, l'intervalle réel moyen est d'environ 3,2 s dans les runs de calibrage. Les pics plus courts peuvent donc être manqués. Si c'est un problème, il faudra lire directement les statistiques des cgroups, ou passer à `docker stats` en flux continu.
+
+### C05 : E04 D sans perte à faible charge, ce qui n'est pas concluant
+
+Lors d'un run de calibrage (10 req/s, 30 s, Redis tué 5 s, sans persistance), D n'a rien perdu et C a perdu 73 paiements. À ce débit, la file est vide presque en permanence : il n'y a quasiment aucun job dans Redis au moment du kill. La faille de D17 n'a donc pas eu l'occasion de se produire. **Pour la mesurer, il faut des jobs en attente au moment du kill** (panne du tiers simultanée, charge plus forte, ou worker arrêté). C'est à prévoir dans le protocole d'E04.
 
 ### C03 : Idempotence vérifiée avant l'envoi
 

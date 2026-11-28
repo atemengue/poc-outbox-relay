@@ -2,7 +2,12 @@
 # Fonctions communes aux scripts de vérification (infra/check-step*.sh).
 # À sourcer depuis la racine du projet : source infra/lib.sh
 
-export $(grep -v '^#' .env | sed 's/ *#.*//' | xargs)
+# Le .env ne fournit que des valeurs PAR DÉFAUT : une variable déjà définie
+# dans le shell (ex. DELIVERY_MODE=outbox ./infra/run.sh) n'est pas écrasée.
+while IFS='=' read -r key value; do
+  [[ -z $key || $key == \#* ]] && continue
+  [[ -n ${!key+x} ]] || export "$key=$value"
+done < <(grep -v '^#' .env | sed 's/ *#.*//' | grep '=')
 
 APP_SERVICES="mock-mail api outbox-worker bull-worker relay"
 
