@@ -6,6 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Règles de travail
 
+- Démarche détaillée (définition de « terminé », décisions, protocole de run) : `docs/METHODOLOGIE.md`.
 - Inspecte d'abord le dépôt. Ce fichier décrit la cible, pas forcément ce qui existe déjà (voir « État actuel »).
 - Je monte le projet moi-même, en local, avec Docker Compose. Explique les commandes et les choix.
 - Avance **une étape à la fois** (voir « Ordre de construction »), puis vérifie avec `npm run typecheck` et un test manuel.
@@ -15,7 +16,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## État actuel du dépôt
 
-Squelette seulement : `package.json`, `tsconfig.json`, `.env.example`, `.gitignore` et les dossiers de l'arborescence cible (vides, avec `.gitkeep`). Aucune étape de l'« Ordre de construction » n'est commencée. Mets cette section à jour à chaque étape terminée.
+Étape 1 faite : `docker-compose.yml` (PostgreSQL 16, Redis 7 en `noeviction`, limites CPU/mémoire, healthchecks) et `migrations/001_init.sql`. Le reste de `src/` est vide. Mets cette section à jour à chaque étape terminée.
+
+Ports hôtes configurables par `POSTGRES_PORT` / `REDIS_PORT` (défauts 5432 / 6379). Sur le poste de dev, un PostgreSQL local occupe 5432 : le `.env` local utilise 5433. Garder `DATABASE_URL` aligné sur `POSTGRES_PORT`.
 
 Versions installées à vérifier par rapport à la cible : `bullmq` 6.x (la stack ci-dessous dit BullMQ 5), `ioredis` 6.x, `typescript` 7.x, Node 24.
 
@@ -197,6 +200,7 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Un crash entre l'envoi et l'insertion dans `processed_messages` peut encore produire un doublon : livraison **au moins une fois**, à mesurer.
 - En D, une ligne `published` dont le job disparaît de Redis ne sera pas reprise si le relay ne lit que `pending`.
 - Workers BullMQ : `maxRetriesPerRequest: null` sur la connexion ; Redis en `noeviction`.
+- Décision : pas de `--maxmemory` sur Redis. `noeviction` reste donc inactif, et à 256 Mo le conteneur est tué par Docker (OOM kill) au lieu de refuser les écritures. Ce cas est mesuré comme un crash de Redis (pertinent pour E07).
 - Redis coupé : `ioredis` peut mettre les commandes en attente au lieu d'échouer. Rendre ce comportement explicite (surtout en C).
 - Mettre un timeout sur l'appel au tiers, en particulier quand une ligne est verrouillée (B).
 

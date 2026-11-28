@@ -1,0 +1,89 @@
+# Méthodologie de travail
+
+Ce document décrit comment le POC Outbox + Relay + BullMQ est construit, vérifié et mesuré. La spécification (configurations, schéma, expériences) est dans `CLAUDE.md`. Ce document n'en reprend que ce qui sert à la démarche.
+
+## 1. Principes
+
+- **Une seule variable.** Un seul code applicatif. Entre les configurations A, B, C et D, seul le mécanisme de livraison change (`DELIVERY_MODE`).
+- **Faiblesses voulues.** A (fire-and-forget) et C (BullMQ seul) sont fragiles par construction. On ne les corrige pas : ce sont les points de comparaison.
+- **Une source de vérité.** La livraison se mesure côté mock-mail, qui journalise chaque réception, doublons compris. Les statuts en base ou dans Redis ne servent qu'au diagnostic.
+- **Rien d'inventé.** Aucun résultat, seuil ou volume n'est supposé. Une valeur non fixée s'écrit « à calibrer ».
+- **Critères figés avant de mesurer.** Les hypothèses chiffrées et la grille de complexité sont écrites avant le premier run officiel, pour ne pas ajuster les critères aux résultats.
+
+## 2. Construction incrémentale
+
+On suit l'« Ordre de construction » de `CLAUDE.md`, **une étape à la fois**. On ne commence pas une étape tant que la précédente n'est pas terminée.
+
+| # | Étape | Preuve attendue |
+|---|---|---|
+| 1 | Compose et migration | Conteneurs `healthy`, tables créées, limites appliquées |
+| 2 | `config.ts`, `db.ts`, mock-mail | Le mock reçoit et journalise, `admin/chaos` et `admin/reset` répondent |
+| 3 | Config A et réconciliation | Le banc **détecte** les pertes de A pendant une panne du tiers |
+| 4 | Config B | |
+| 5 | Config C | |
+| 6 | Config D (relay et worker idempotent) | |
+| 7 | Observabilité et scripts de panne | |
+| 8 | k6, campagne, analyse, ADR | |
+
+La preuve attendue des étapes 4 à 8 est à écrire au début de chaque étape.
+
+L'étape 3 sert de garde-fou : si le banc ne voit pas les pertes de la baseline, aucune mesure suivante n'est fiable.
+
+### Une étape est terminée quand
+
+1. `npm run typecheck` passe.
+2. Un test manuel montre la preuve attendue. Les commandes utilisées sont notées.
+3. `docs/` explique ce qui a été compris pendant l'étape.
+4. La section « État actuel du dépôt » de `CLAUDE.md` est à jour.
+5. L'étape fait l'objet d'un commit.
+
+## 3. Décisions
+
+1. Un point de « Décisions ouvertes » (`CLAUDE.md`) n'est jamais tranché implicitement dans le code.
+2. Les options sont présentées avec leurs conséquences sur la mesure.
+3. Le choix est fait par le responsable du projet.
+4. La décision est consignée : dans `CLAUDE.md` (points de vigilance) si elle touche l'implémentation, dans `docs/ADR.md` si elle touche l'architecture.
+
+### Décisions prises
+
+| Date | Décision | Conséquence |
+|---|---|---|
+| 2026-11-28 | Pas de `--maxmemory` sur Redis | `noeviction` reste inactif. À 256 Mo, Redis est tué par Docker (OOM) : ce cas est mesuré comme un crash de Redis (E07). |
+
+## 4. Protocole expérimental
+
+### Avant le premier run officiel
+
+Dans `docs/POC_CANVAS.md` :
+
+- les hypothèses chiffrées, par expérience et par configuration ;
+- la grille de complexité ;
+- le volume, les durées de panne et le nombre de répétitions (à calibrer, mais fixés ici avant les mesures).
+
+Le détail des scénarios E01 à E07 va dans `docs/EXPERIMENTS.md`.
+
+### Déroulé d'un run
+
+1. **Remise à zéro** : mock-mail, tables PostgreSQL et Redis (commandes dans `CLAUDE.md`).
+2. **Configuration** : choisir `DELIVERY_MODE` et `REDIS_ARGS`, puis lancer les processus nécessaires à la config.
+3. **Scénario** : appliquer la charge (k6) et la panne prévue par l'expérience.
+4. **Collecte** : réceptions du mock, état de l'outbox, métriques de ressources.
+5. **Archivage** : un dossier par run dans `results/`.
+
+### Contenu d'un dossier de run
+
+- Le contexte : commit, `DELIVERY_MODE`, `REDIS_ARGS`, paramètres k6, expérience et répétition.
+- Les données brutes : réceptions du mock et état final de l'outbox.
+- Les mesures : messages créés, livrés, perdus et dupliqués ; délai de bout en bout (p50/p95/p99) ; temps de rattrapage après panne ; CPU, mémoire, stockage, écritures PostgreSQL et mémoire Redis.
+
+Le format des fichiers et le nommage des dossiers sont à définir à l'étape 8.
+
+## 5. Documentation
+
+| Fichier | Rôle |
+|---|---|
+| `CLAUDE.md` | Spécification, état actuel, points de vigilance, décisions ouvertes |
+| `docs/METHODOLOGIE.md` | Ce document : la démarche |
+| `docs/POC_CANVAS.md` | Hypothèses, critères et grille de complexité, figés avant les mesures |
+| `docs/EXPERIMENTS.md` | Détail des scénarios et journal des runs |
+| `docs/ADR.md` | Décisions d'architecture et conclusion sur la config D |
