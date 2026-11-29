@@ -19,12 +19,12 @@ Ce document distingue trois choses :
 |---|---|---|---|
 | A1 | Le contexte est **un seul VPS** aux ressources limitées, exploité par un développeur seul ou une petite équipe, sans SRE (`CLAUDE.md`, « Problème ») | Elle justifie l'importance du coût en ressources et en complexité | Un contexte multi-serveurs ou avec une équipe d'exploitation change la pondération des coûts |
 | A2 | La **VM Docker Desktop** (macOS) est assez représentative d'un VPS pour **comparer** les configurations entre elles | Toutes les mesures y sont faites (D18) | Les valeurs absolues ne se transposent pas ; seules les comparaisons relatives restent valables |
-| A3 | Le **mock-mail** représente correctement un fournisseur de courriel : il accepte ou refuse (503) immédiatement | La panne du tiers est simulée par lui (D02) | Un vrai fournisseur a de la latence, des timeouts et des limites de débit qui ne sont pas testés |
+| A3 | Le **mock-mail** représente correctement un fournisseur de courriel : une **latence par appel** et une **limite de débit (429)**, à calibrer (D27) ; un 503 immédiat pendant une panne (D02) | La panne du tiers et ses limites sont simulées par lui | Les valeurs choisies ne reflètent pas un vrai fournisseur ; les timeouts et les échecs aléatoires ne sont pas couverts (non tranché) |
 | A4 | Pour un courriel de confirmation, **un doublon est moins grave qu'une perte** | Elle justifie « au moins une fois » plutôt que « exactement une fois » (L1) | Si les doublons sont inacceptables, l'idempotence devient obligatoire et son coût doit être mesuré |
 | A5 | Le réseau entre les conteneurs est local et fiable ; seuls les composants testés tombent en panne | Les pannes sont injectées une à la fois | Les pannes réseau partielles (latence, coupures) ne sont pas couvertes |
 | A6 | Les horloges de PostgreSQL et du mock sont celles d'une même machine | Le délai de bout en bout compare deux horloges | Un décalage fausse les latences de quelques millisecondes |
-| A7 | La **charge k6** (débit constant, paiements tous différents) représente le trafic de webhooks de la plateforme | Elle sert à E01 et E07 | Des rafales réelles ou des webhooks rejoués ne sont pas testés |
-| A8 | Une panne à la fois suffit pour comparer les configurations | Les expériences E02 à E06 isolent chacune une panne | Les pannes combinées (ex. Redis et tiers en même temps) ne sont pas mesurées, sauf choix explicite (voir C05) |
+| A7 | La **charge k6** (débit constant, ou rampe pour le pic de lancement, paiements tous différents) représente le trafic de webhooks de la plateforme | Elle sert à E01, E07 et E08 | Les webhooks rejoués ne sont pas testés |
+| A8 | Une panne à la fois suffit pour comparer les configurations, **sauf en E08** qui combine volontairement le pic et le tiers limité (D26) | Les expériences E02 à E06 isolent chacune une panne | Les autres pannes combinées (ex. Redis et tiers en même temps) ne sont pas mesurées (voir C05) |
 | A9 | Les valeurs provisoires des paramètres (retry, polling, lot, concurrence, rétention) ne favorisent aucune configuration de façon décisive | Elles sont alignées entre B, C et D (D05, D13) | Une config pourrait gagner ou perdre seulement à cause de son réglage. Il faut le vérifier au calibrage |
 
 ## 3. Hypothèses
@@ -39,8 +39,9 @@ Ce document distingue trois choses :
 | H6 | **Charge élevée.** Sous forte charge, D tient un débit de livraison plus élevé que B. C'est là que D apporte quelque chose | E07 | Le débit de B est supérieur ou égal à celui de D |
 | H7 | **Coût en ressources.** D consomme plus que B : un processus de plus, Redis, et plus d'écritures PostgreSQL (une mise à jour `published` en plus par message) | E01, E07 | Le coût de D est inférieur ou égal à celui de B |
 | H8 | **Complexité.** D est plus complexe que B : plus de processus, de modes de panne et de paramètres | Grille de complexité | Le score de D est inférieur ou égal à celui de B |
+| H9 | **Journée de lancement (brouillon, à valider).** Avec un pic et un tiers qui limite le débit, B et D ne perdent rien ; le parallélisme de D augmente le nombre de refus 429 sans accélérer la livraison, car le tiers devient le goulot | E08 | D livre nettement plus vite que B sous la limite, ou B ou D perd un message |
 
-Les runs de calibrage du 2026-11-28 vont dans le sens de H1, H5 et H7. Ils ne comptent pas : charge faible, une seule répétition, seuils non fixés.
+Les runs de calibrage du 2026-11-28 vont dans le sens de H1, H5 et H7. Ils ne comptent pas : une seule répétition, seuils non fixés, et surtout un **mock instantané**, ce qui rendait H4 et H6 non discriminantes. Depuis D27, le tiers a une latence et une limite de débit : il faudra recalibrer.
 
 ## 4. Mesures de succès
 
@@ -83,3 +84,5 @@ Critères possibles, à choisir et à pondérer **avant** les mesures :
 - [ ] Décider comment jouer E04 pour tester H2 (jobs en attente au moment du kill, voir C05).
 - [ ] Décider comment jouer E06 (crash seul ou avec une rétention courte, voir C01).
 - [ ] Reporter la version figée dans `docs/POC_CANVAS.md`.
+
+**Mis de côté (à reprendre plus tard).** Le « courriel fantôme » : le courriel part, mais le paiement échoue. L'outbox protège déjà du cas « envoi avant commit ». Le cas réaliste est une annulation après coup (remboursement, contestation). Il demande une compensation (courriel d'annulation, révocation de l'accès) et pose la question de l'ordre des messages : le parallélisme de D ne le garantit pas. Niveaux envisagés : récit seulement, mesure légère des inversions d'ordre, ou complet avec un worker qui relit l'état du paiement.

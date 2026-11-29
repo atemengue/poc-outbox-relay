@@ -8,6 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - Démarche détaillée (définition de « terminé », décisions, protocole de run) : `docs/METHODOLOGIE.md`.
 - Tactiques de résilience et scénarios d'attributs de qualité E01 à E07 : `docs/TACTIQUES_RESILIENCE.md`.
+- Scénario de motivation (« journée de lancement » : accès au cours, pic, tiers lent qui limite le débit) : `docs/SCENARIO_MOTIVATION.md`.
 - Hypothèses, suppositions et mesures de succès (brouillon, à figer dans `POC_CANVAS.md`) : `docs/HYPOTHESES_ASSUMPTIONS.md`.
 - Invariants à préserver (dont l'invariant non négociable : aucun paiement commité ne perd son courriel sans trace) : `docs/INVARIANTS.md`.
 - Registre des décisions de conception (avec les options écartées) : `docs/DECISIONS_DE_CONCEPTION.md`. Toute nouvelle décision ou tout nouveau choix d'implémentation y est ajouté.
@@ -247,6 +248,9 @@ Par run : messages créés, livrés, perdus, dupliqués ; délai de bout en bout
 | E05 | Arrêt puis reprise du relay | D |
 | E06 | Crash du relay entre enqueue et marquage | D, avec et sans idempotence |
 | E07 | Charge élevée | B, C, D |
+| E08 | Journée de lancement : pic + tiers lent qui limite le débit (composite, D26) | à confirmer |
+
+Toutes les expériences tournent avec un tiers réaliste (latence, limite de débit 429, D27) : **pas encore implémenté dans le mock**, valeurs à calibrer.
 
 Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille de complexité à écrire dans `docs/POC_CANVAS.md` **avant le premier run officiel**.
 

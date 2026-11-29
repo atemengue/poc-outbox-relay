@@ -36,6 +36,9 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
 | D22 | Mesure | Échantillonnage `SAMPLE_INTERVAL_S`, provisoire 1 s |
 | D23 | Mesure | Dossiers de run `results/<date>_<E>_<config>_r<n>/` |
 | D24 | E04 | Redis sans aucune persistance par défaut ; panne `REDIS_FAULT=stop\|kill` |
+| D25 | Scénario | Récit « journée de lancement » : accès au cours, pic de paiements, limite de débit du tiers |
+| D26 | Scénario | E01 à E07 restent des pannes isolées ; ajout d'une expérience composite E08 |
+| D27 | Banc | Tiers réaliste (latence, limite de débit 429) comme base de toutes les expériences |
 
 ---
 
@@ -263,6 +266,42 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
   - E04 prend `REDIS_FAULT=stop|kill` ;
   - les runs « avec AOF » passent `REDIS_ARGS=--appendonly yes`.
 - **Conséquences.** Sans persistance, tout redémarrage de Redis vide la file.
+
+## Scénario de motivation
+
+Voir `SCENARIO_MOTIVATION.md`.
+
+### D25 : Éléments du récit
+
+- **Contexte.** La campagne de calibrage montre que le scénario initial donne raison à B trop facilement : avec un tiers instantané, H4 et H6 ne sont pas discriminantes.
+- **Options.**
+  1. Enjeux de la perte : le courriel contient l'accès au cours.
+  2. Pic de paiements (lancement, promotion).
+  3. Limite de débit du tiers (429).
+  4. Redéploiement en pleine charge, et mesure de la détectabilité d'une perte.
+- **Choix.** Options 1, 2 et 3.
+- **Conséquences.** Le redéploiement et la détectabilité sont mis de côté. Le récit crée des conditions favorables **et** défavorables à D.
+
+### D26 : Intégration du récit aux expériences
+
+- **Options.**
+  1. Fil conducteur, plus une expérience composite E08.
+  2. Fil conducteur seulement.
+  3. Remplacer E07 par le pic.
+- **Choix.** Option 1. E01 à E07 restent des pannes isolées (A8). E08 « journée de lancement » combine le pic et le tiers lent qui limite le débit.
+- **Conséquences.** A8 admet une exception explicite, E08. Ses résultats sont plus réalistes, mais plus difficiles à attribuer à une cause unique : on les lit à la lumière de E01 à E07.
+
+### D27 : Tiers réaliste
+
+- **Options.**
+  1. Partout, comme nouvelle base.
+  2. Latence partout, échecs seulement dans des expériences dédiées.
+  3. Seulement dans E07 et E08.
+- **Choix.** Option 1 : toutes les expériences tournent avec un tiers qui a une latence et une limite de débit. Le tiers est identique pour A, B, C et D, ce qui respecte la règle « seul `DELIVERY_MODE` change ».
+- **Conséquences.**
+  - E01 n'est plus un cas « sans aucune erreur » si la limite de débit est atteinte.
+  - Les chiffres de la campagne de calibrage du 2026-11-28 (mock instantané) ne sont plus comparables ; il faudra recalibrer.
+  - La forme et les valeurs de la latence et de la limite sont à calibrer ; le taux d'échec aléatoire n'est pas tranché.
 
 ---
 

@@ -82,7 +82,8 @@ Le format des fichiers et le nommage des dossiers sont à définir à l'étape 8
 |---|---|
 | `CLAUDE.md` | Spécification, état actuel, points de vigilance, décisions ouvertes |
 | `docs/METHODOLOGIE.md` | Ce document : la démarche |
-| `docs/TACTIQUES_RESILIENCE.md` | Tactiques de résilience par configuration, tactiques absentes, scénarios d'attributs de qualité E01 à E07 |
+| `docs/SCENARIO_MOTIVATION.md` | Scénario de motivation : enjeux d'une perte, récit « journée de lancement », ce qu'il change dans le POC (D25 à D27) |
+| `docs/TACTIQUES_RESILIENCE.md` | Tactiques de résilience par configuration, tactiques absentes, scénarios d'attributs de qualité E01 à E08 |
 | `docs/HYPOTHESES_ASSUMPTIONS.md` | Brouillon : suppositions, hypothèses à tester, mesures de succès, grille de complexité. Sa version figée va dans `POC_CANVAS.md` |
 | `docs/INVARIANTS.md` | Invariant non négociable, invariants de livraison et du banc, failles connues |
 | `docs/DECISIONS_DE_CONCEPTION.md` | Registre des décisions, choix d'implémentation et constats |

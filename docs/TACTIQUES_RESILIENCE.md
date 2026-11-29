@@ -58,7 +58,7 @@ Les tactiques suivent le catalogue des tactiques de disponibilité de Bass, Clem
 | **Disjoncteur (circuit breaker)** | absent | Pendant une panne du tiers, les workers continuent de l'appeler : 286 refus 503 en 10 s lors d'un run de calibrage E02. Ce serait une amélioration naturelle. **Décision ouverte** : l'ajouter à B et D, ou le citer comme amélioration hors POC |
 | **Redémarrage automatique** | désactivé exprès (`restart: "no"`) | Pour que les crashs restent visibles. En production, on ajouterait `restart: unless-stopped` |
 | **Redondance** (active ou passive) | absente | Hors contexte : un seul VPS (A1) |
-| **Cloisonnement (bulkhead)**, limitation de débit | absents | Pertinent pour E07 |
+| **Cloisonnement (bulkhead)**, limitation de débit | absents | Pertinent pour E07 et E08 : face aux 429 du tiers, un limiteur côté émetteur (BullMQ en propose un) éviterait des refus. Non prévu |
 | **Retraitement des `failed`** | absent | Une ligne `failed` est définitive ; il n'y a pas d'outil pour la rejouer |
 | **Heartbeat des workers** | absent | Un worker B ou un relay bloqué ne serait pas détecté. BullMQ a son propre mécanisme pour les jobs bloqués (« stalled ») |
 
@@ -155,3 +155,18 @@ Chaque expérience est un scénario de disponibilité (ou de performance pour E0
 | Mesure | Débit soutenu (H6) ; latence p95 ; CPU, mémoire, écritures PostgreSQL (H7) ; mémoire Redis sous 256 Mo sans OOM kill (D04) |
 | Tactiques mises à l'épreuve | Parallélisme (D) contre lots séquentiels (B) |
 | Configs | B, C, D |
+
+### E08 : Journée de lancement (composite)
+
+Récit : `SCENARIO_MOTIVATION.md`. Seule expérience qui combine plusieurs conditions (exception à A8, D26). Contenu exact à définir.
+
+| Élément | Valeur |
+|---|---|
+| Source | Le fournisseur de paiement (pic) et le fournisseur de courriel (lenteur, limite de débit) |
+| Stimulus | Une charge en rampe jusqu'à un pic (à calibrer) ; le tiers répond lentement et renvoie 429 au-delà d'un débit (à calibrer) |
+| Artefact | La chaîne complète |
+| Environnement | Surcharge, avec un tiers dégradé |
+| Réponse | Aucun paiement ne perd son courriel ; le retard se résorbe après le pic |
+| Mesure | Pertes, doublons, refus 429, retard maximal et temps de résorption, ressources (H1, H6, H7, H9) |
+| Tactiques mises à l'épreuve | Retry et backoff face à la limite de débit ; parallélisme (D) contre lots séquentiels (B) |
+| Configs | A, B, C, D (à confirmer) |
