@@ -250,7 +250,7 @@ Par run : messages créés, livrés, perdus, dupliqués ; délai de bout en bout
 | E07 | Charge élevée | B, C, D |
 | E08 | Journée de lancement : pic + tiers lent qui limite le débit (composite, D26) | à confirmer |
 
-Toutes les expériences tournent avec un tiers réaliste (latence, limite de débit 429, D27) : **pas encore implémenté dans le mock**, valeurs à calibrer.
+Toutes les expériences tournent avec un tiers réaliste (D27) : latence log-normale à 2 niveaux (D28), limite de débit par seau à jetons, 429 traité comme un échec (D29), échecs aléatoires à 0 par défaut (D30). **Pas encore implémenté dans le mock**, valeurs à calibrer.
 
 Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille de complexité à écrire dans `docs/POC_CANVAS.md` **avant le premier run officiel**.
 
@@ -292,4 +292,6 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Contraintes de schéma pour les invariants L4 et L7 (`UNIQUE (aggregate_id, type)`, `CHECK` sur `status`) : voir `docs/INVARIANTS.md`, section 4.
 - Disjoncteur (circuit breaker) sur l'appel au tiers : l'ajouter à B et D, ou le citer comme amélioration hors POC (`docs/TACTIQUES_RESILIENCE.md`, section 3).
 - Façon de jouer E06 : crash du relay seul (pas de doublon, constat C01) ou avec une rétention courte.
-- Volume, durées de panne, répétitions, hypothèses, critères de complexité.
+- Volume, durées de panne, répétitions officielles, hypothèses, critères de complexité.
+- Tiers réaliste : valeurs des deux niveaux de latence, débit et rafale du seau à jetons, expériences où activer les échecs aléatoires (forme tranchée : D28 à D30).
+- Recalibrage (déroulé tranché : D31 à D33) : fractions de la capacité pour E01, E07 et E08 après la phase 1 ; forme du pic et contenu d'E08.

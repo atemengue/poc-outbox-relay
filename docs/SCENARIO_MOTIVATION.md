@@ -1,6 +1,6 @@
 # Scénario de motivation
 
-> **Statut : validé dans son principe le 2026-11-29 (D25 à D27).** Les valeurs chiffrées (taille du pic, latence, limite de débit) restent **à calibrer**. Elles seront figées dans `docs/POC_CANVAS.md`.
+> **Statut : validé dans son principe le 2026-11-29 (D25 à D27), forme du tiers le 2026-12-02 (D28 à D30).** Les valeurs chiffrées (taille du pic, latence, limite de débit) restent **à calibrer**. Elles seront figées dans `docs/POC_CANVAS.md`.
 
 ## 1. Le contexte
 
@@ -38,13 +38,31 @@ Ce récit n'est **pas** fait pour favoriser D. Il crée les conditions où D **p
 
 Les expériences E01 à E07 restent des **pannes isolées** (supposition A8). Le récit leur sert de fil conducteur ; seule E08 combine les conditions.
 
-## 5. Ce qui reste à décider
+## 5. Le tiers réaliste : sources et forme (D28 à D30)
 
-- La forme de la latence (fixe ou aléatoire autour d'une moyenne, avec graine) et sa valeur : à calibrer, à justifier par une source.
-- La limite de débit du mock (seuil, fenêtre) : à calibrer.
-- Le taux d'échec aléatoire en fonctionnement normal (503 isolés, « accepté mais réponse perdue ») : proposé, non tranché.
-- La forme du pic (débit de base, débit de crête, durée de la montée) : à calibrer.
-- Le contenu exact d'E08 (quelles conditions, dans quel ordre) : à définir.
+**Sources de la latence.** Knock publie la latence qu'il mesure sur son propre trafic vers les fournisseurs : le temps jusqu'à l'**acceptation** de la requête, comme le `202` du mock. Valeurs consultées le 2026-11-29 :
+
+| Fournisseur | p50 | p99 |
+|---|---|---|
+| SendGrid | 15 ms | 101 ms |
+| Postmark | 59 ms | 241 ms |
+| Mailgun | 121 ms | 228 ms |
+| Amazon SES | 170 ms | ≈ 450 ms |
+
+Sources : <https://knock.app/email-api-benchmarks>, <https://knock.app/email-api-benchmarks/postmark>, <https://knock.app/email-api-benchmarks/aws-ses>. Limites : les chiffres varient d'une fenêtre à l'autre, et Knock appelle ces API depuis un cloud proche ; un VPS ajouterait le temps réseau. Une source secondaire, non neutre (SendX), signale des pics au-delà de 1 200 ms les mauvais jours.
+
+**Ce qu'on en retient.** Aucun fournisseur de référence : les sources bornent la plage plausible (quelques dizaines à quelques centaines de ms, longue traîne).
+
+**Forme choisie :**
+- une latence log-normale avec graine, en facteur à 2 niveaux, « rapide » et « lent » (D28) ;
+- une limite de débit par seau à jetons, le 429 étant traité comme tout échec (D29) ;
+- des 503 isolés et le cas « accepté mais réponse perdue », disponibles mais à 0 par défaut (D30).
+
+**Reste à calibrer ou à décider :**
+- les valeurs de latence des deux niveaux ;
+- le débit et la rafale du seau ;
+- les expériences où les échecs aléatoires sont activés ;
+- la forme du pic et le contenu exact d'E08.
 
 ## 6. Pistes mises de côté
 

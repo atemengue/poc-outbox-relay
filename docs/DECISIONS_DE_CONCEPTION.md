@@ -39,6 +39,12 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
 | D25 | Scénario | Récit « journée de lancement » : accès au cours, pic de paiements, limite de débit du tiers |
 | D26 | Scénario | E01 à E07 restent des pannes isolées ; ajout d'une expérience composite E08 |
 | D27 | Banc | Tiers réaliste (latence, limite de débit 429) comme base de toutes les expériences |
+| D28 | Banc | Latence log-normale avec graine, en facteur à 2 niveaux (rapide, lent) |
+| D29 | Banc | Limite de débit du mock par seau à jetons ; 429 traité comme tout échec |
+| D30 | Banc | Échecs aléatoires (503 isolés, « accepté mais réponse perdue ») disponibles, à 0 par défaut |
+| D31 | Calibrage | Recalibrage par phases : capacité, puis E01 à E07, puis E08 |
+| D32 | Calibrage | Débits de charge déduits de la capacité mesurée |
+| D33 | Calibrage | 3 répétitions sur un sous-ensemble (E01, E02, E07), 1 ailleurs |
 
 ---
 
@@ -302,6 +308,80 @@ Voir `SCENARIO_MOTIVATION.md`.
   - E01 n'est plus un cas « sans aucune erreur » si la limite de débit est atteinte.
   - Les chiffres de la campagne de calibrage du 2026-11-28 (mock instantané) ne sont plus comparables ; il faudra recalibrer.
   - La forme et les valeurs de la latence et de la limite sont à calibrer ; le taux d'échec aléatoire n'est pas tranché.
+
+## Tiers réaliste et recalibrage
+
+Décisions du 2026-12-02. Toutes les valeurs chiffrées restent **à calibrer**.
+
+### D28 : Latence du tiers simulé
+
+- **Contexte.** Sources publiques (Knock, mesures de l'acceptation par l'API, consultées le 2026-11-29) : p50 d'environ 15 à 170 ms, p99 d'environ 100 à 500 ms selon le fournisseur, avec une longue traîne. Voir `SCENARIO_MOTIVATION.md`.
+- **Options (niveaux).**
+  1. Facteur à 2 niveaux.
+  2. Valeur unique représentative.
+  3. Facteur à 3 niveaux.
+- **Options (forme).**
+  1. Log-normale avec graine.
+  2. Uniforme avec graine.
+  3. Fixe.
+- **Choix.**
+  - Pas de fournisseur de référence : les sources bornent la plage plausible.
+  - La latence est un **facteur à 2 niveaux** (« rapide » et « lent ») dans cette plage, au moins pour E01, E07 et E08, et un seul niveau ailleurs.
+  - Distribution **log-normale** calée sur une médiane et un p99, avec une graine pour rejouer la même séquence.
+- **Conséquences.**
+  - Les hypothèses comparatives doivent préciser le niveau de latence où elles s'appliquent.
+  - Avec un worker B séquentiel, le débit maximal de B est d'environ 1 / latence : la charge « nominale » d'E01 doit être revue (D32).
+
+### D29 : Limite de débit du tiers (429)
+
+- **Options (mécanisme).**
+  1. Seau à jetons.
+  2. Fenêtre fixe par seconde.
+  3. Limite de concurrence.
+- **Options (réaction des configurations).**
+  1. Le 429 est un échec comme un autre.
+  2. Le client respecte `Retry-After`.
+  3. Le 429 n'incrémente pas `attempts`.
+- **Choix.**
+  - **Seau à jetons** : un débit soutenu et une rafale tolérée ; une limite à 0 veut dire aucune limite.
+  - La limite de concurrence est écartée : elle ne toucherait que D par construction.
+  - Le **429 est traité comme un 503** : retry avec le backoff commun en B, C et D, perte en A. Le client le fait déjà (toute réponse hors 2xx lève une `MailError`) ; aucun code de livraison ne change.
+- **Conséquences.** Une limitation longue peut mener des lignes à `failed` (D05). Le limiteur côté émetteur reste une tactique absente (`TACTIQUES_RESILIENCE.md`).
+
+### D30 : Échecs aléatoires du tiers
+
+- **Options.**
+  1. 503 isolés et « accepté mais réponse perdue », à 0 par défaut.
+  2. 503 isolés seulement.
+  3. Aucun.
+- **Choix.** Option 1. Le mock sait produire les deux, avec une probabilité chacun, désactivés par défaut.
+- **Conséquences.** Le cas « accepté mais réponse perdue » permet de tester H3 sur la vraie source de doublons : `processed_messages` ne le couvre pas, car l'envoi précède le marquage. Les expériences où on les active restent à décider.
+
+### D31 : Déroulé du recalibrage
+
+- **Options.**
+  1. Par phases.
+  2. Une seule campagne.
+- **Choix.** Par phases, avec un arrêt entre chaque phase pour fixer les paramètres de la suivante :
+  1. capacité (balayage de débit) ;
+  2. E01 à E07 aux débits déduits ;
+  3. E08.
+
+### D32 : Choix des débits de charge
+
+- **Options.**
+  1. Mesurer la capacité d'abord.
+  2. Débits « métier » du scénario.
+  3. Reprendre 10, 50, 100, 200 et 400 req/s.
+- **Choix.** Option 1. La phase 1 mesure le débit maximal soutenable de B, C et D à chaque niveau de latence. E01 est ensuite fixé à une fraction de la capacité de B, et E07 et E08 au-dessus. Les fractions sont à décider après la phase 1.
+
+### D33 : Répétitions pendant le recalibrage
+
+- **Options.**
+  1. 3 répétitions sur un sous-ensemble.
+  2. 1 partout.
+  3. 3 partout.
+- **Choix.** 3 répétitions sur E01, E02 et E07, 1 ailleurs. Elles servent à estimer la variance, donc à fixer les marges de réfutation et le nombre de répétitions officielles.
 
 ---
 
