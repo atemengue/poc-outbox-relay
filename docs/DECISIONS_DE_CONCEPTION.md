@@ -56,6 +56,9 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
 | D42 | Point de décision 1 | E07 à deux débits : environ 50 % et 125 % de la capacité des configs parallèles (lent 24 et 60, rapide 224 et 560) |
 | D43 | Point de décision 1 | Seau à jetons à environ 50 % de la capacité des configs parallèles (lent 24/s, rapide 224/s), rafale d'1 s |
 | D44 | Point de décision 1 | Tiers lent pour les expériences à un seul niveau (E02 à E06) |
+| D45 | E06 | Deux variantes : crash seul (rétention normale) et rétention courte (`BULL_KEEP_JOBS=0`), chacune avec et sans idempotence |
+| D46 | Phase 2 | B×10 mesuré dans E01, E02 et E07 |
+| D47 | Phase 2 | Pas d'échecs aléatoires du tiers en phase 2 ; décision reportée à E08 (phase 3) |
 
 ---
 
@@ -527,6 +530,39 @@ Décisions du 2026-12-02, au vu des capacités retenues (D40) : B 5 / 32, B×10,
   3. Les deux partout.
 - **Choix.** Tiers **lent** pour E02 à E06. E01 et E07 restent aux deux niveaux (D28). E08 : à trancher en phase 3.
 - **Conséquences.** Les pannes laissent un vrai retard à rattraper (H4), et des jobs attendent dans Redis au moment du kill en E04, condition pour tester H2 (C05). À vérifier en phase 2.
+
+
+## Préparation de la phase 2
+
+Décisions du 2026-12-02.
+
+### D45 : Façon de jouer E06
+
+- **Contexte.** C01 : avec la rétention normale, un crash du relay seul ne produit pas de doublon. Un doublon n'apparaît que si une ligne repasse `pending` alors que son job a déjà quitté Redis.
+- **Options.**
+  1. Les deux variantes.
+  2. Rétention courte seulement.
+  3. Crash seul seulement.
+- **Choix.** Option 1 :
+  - **crash seul**, rétention normale, `IDEMPOTENCY=on` et `off` : confirme C01 (aucun doublon attendu) ;
+  - **rétention courte** (`BULL_KEEP_JOBS=0`), `IDEMPOTENCY=on` et `off` : un doublon est attendu sans idempotence, aucun avec.
+- **Conséquences.** E06 compte 4 runs par répétition. Règle la décision ouverte sur E06.
+
+### D46 : B×10 en phase 2
+
+- **Options.**
+  1. E01, E02 et E07.
+  2. Partout où B apparaît.
+  3. E07 seulement.
+- **Choix.** Option 1 : là où le parallélisme compte (latence et coût nominaux, rattrapage H4, charge élevée H6 et H9). E03 ne dépend pas du nombre de workers.
+
+### D47 : Échecs aléatoires du tiers en phase 2
+
+- **Options.**
+  1. Non en phase 2.
+  2. « Réponse perdue » dans une variante d'E06.
+  3. Faibles partout.
+- **Choix.** Option 1. La phase 2 garde des pannes isolées (A8), avec seulement la latence et le seau. Les échecs aléatoires sont décidés pour E08, en phase 3.
 
 ---
 

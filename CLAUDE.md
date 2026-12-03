@@ -298,7 +298,6 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Valeurs de la politique de retry (le principe est tranché : voir `docs/DECISIONS_DE_CONCEPTION.md`, D05).
 - Contraintes de schéma pour les invariants L4 et L7 (`UNIQUE (aggregate_id, type)`, `CHECK` sur `status`) : voir `docs/INVARIANTS.md`, section 4.
 - Disjoncteur (circuit breaker) sur l'appel au tiers : l'ajouter à B et D, ou le citer comme amélioration hors POC (`docs/TACTIQUES_RESILIENCE.md`, section 3).
-- Façon de jouer E06 : crash du relay seul (pas de doublon, constat C01) ou avec une rétention courte.
 - Volume, durées de panne, répétitions officielles, hypothèses, critères de complexité.
-- Tiers réaliste : expériences où activer les échecs aléatoires (forme tranchée : D28 à D30 ; seau : D43).
+- Tiers réaliste : échecs aléatoires dans E08 ou non (phase 3 ; aucun en phase 2, D47).
 - Recalibrage : phase 1 faite et point de décision 1 tranché (D31 à D44). Restent la phase 2 (E01 à E07), la forme du pic et le contenu d'E08 (phase 3).

@@ -82,7 +82,7 @@ Critères possibles, à choisir et à pondérer **avant** les mesures :
 - [ ] Fixer les paramètres des expériences : débit, durée, moment et durée des pannes, nombre de répétitions.
 - [ ] Définir la grille de complexité et sa pondération.
 - [ ] Décider comment jouer E04 pour tester H2 (jobs en attente au moment du kill, voir C05).
-- [ ] Décider comment jouer E06 (crash seul ou avec une rétention courte, voir C01).
+- [x] Décider comment jouer E06 : les deux variantes (D45).
 - [ ] Reporter la version figée dans `docs/POC_CANVAS.md`.
 
 **Mis de côté (à reprendre plus tard).** Le « courriel fantôme » : le courriel part, mais le paiement échoue. L'outbox protège déjà du cas « envoi avant commit ». Le cas réaliste est une annulation après coup (remboursement, contestation). Il demande une compensation (courriel d'annulation, révocation de l'accès) et pose la question de l'ordre des messages : le parallélisme de D ne le garantit pas. Niveaux envisagés : récit seulement, mesure légère des inversions d'ordre, ou complet avec un worker qui relit l'état du paiement.
