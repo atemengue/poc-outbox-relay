@@ -25,7 +25,7 @@ Ce document distingue trois choses :
 | A6 | Les horloges de PostgreSQL et du mock sont celles d'une même machine | Le délai de bout en bout compare deux horloges | Un décalage fausse les latences de quelques millisecondes |
 | A7 | La **charge k6** (débit constant, ou rampe pour le pic de lancement, paiements tous différents) représente le trafic de webhooks de la plateforme | Elle sert à E01, E07 et E08 | Les webhooks rejoués ne sont pas testés |
 | A8 | Une panne à la fois suffit pour comparer les configurations, **sauf en E08** qui combine volontairement le pic et le tiers limité (D26) | Les expériences E02 à E06 isolent chacune une panne | Les autres pannes combinées (ex. Redis et tiers en même temps) ne sont pas mesurées (voir C05) |
-| A9 | Les valeurs provisoires des paramètres (retry, polling, lot, concurrence, rétention) ne favorisent aucune configuration de façon décisive | Elles sont alignées entre B, C et D (D05, D13) | Une config pourrait gagner ou perdre seulement à cause de son réglage. Il faut le vérifier au calibrage |
+| A9 | Les valeurs provisoires des paramètres (retry, polling, lot, concurrence, rétention) ne favorisent aucune configuration de façon décisive | Elles sont alignées entre B, C et D (D05, D13) | Une config pourrait gagner ou perdre seulement à cause de son réglage. **Mise en défaut par la phase 1 (C06)** : avec le tiers lent, l'écart de capacité B/D est celui du parallélisme réglé (1 contre 10). À trancher avant de conclure sur H6 |
 
 ## 3. Hypothèses
 

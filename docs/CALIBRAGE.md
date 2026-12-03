@@ -88,6 +88,49 @@ La capacité est le plus haut palier soutenu. Les marges ne sont pas fixées d'a
 - les marges du critère de capacité ;
 - la vérification que A tient le débit d'E01.
 
+### Phase 1, tiers lent : bilan (2026-12-02)
+
+21 paliers de 60 s, environ 27 minutes, aucun message perdu. Rapport : `results/phase1_20261202-203814/report.md` (non versionné, chiffres recopiés ici). Calibrage, pas des résultats.
+
+| Débit envoyé (req/s) | B : ratio / livré (msg/s) | C : ratio / livré | D : ratio / livré |
+|---|---|---|---|
+| 4 | 1,01 / 4,1 | 0,99 / 4,0 | 0,99 / 4,0 |
+| 5 | 1,01 / 5,1 | | |
+| 6 | 0,88 / 5,3 | | |
+| 7 | 0,76 / 5,3 | | |
+| 8 | 0,67 / 5,3 | 0,99 / 8,0 | 0,99 / 8,0 |
+| 16 | | 1,00 / 16,0 | 0,99 / 15,9 |
+| 32 | | 0,99 / 31,8 | 1,00 / 32,1 |
+| 40 | | 1,00 / 39,8 | 0,99 / 39,7 |
+| 48 | | 0,99 / 47,5 | 1,00 / 47,9 |
+| 56 | | 0,95 / 53,4 | 0,95 / 52,9 |
+| 64 | | 0,83 / 53,3 | 0,83 / 52,9 |
+
+Autres indicateurs :
+
+| | B | C | D |
+|---|---|---|---|
+| Plafond du débit livré | ≈ 5,3 msg/s | ≈ 53 msg/s | ≈ 53 msg/s |
+| Bout en bout p50 sous la capacité | 1,9 à 2,5 s | ≈ 175 ms | 450 à 580 ms |
+| Pente du retard sous la capacité | ≈ 0 | ≈ 0 | ≈ 0 |
+| Pente au palier 56 (C, D) ou 6 (B) | +0,8 msg/s | +2,7 msg/s | +3,0 msg/s |
+| Webhook p95 | ≤ 8 ms | ≤ 6 ms | ≤ 5 ms |
+| Itérations k6 abandonnées | 0 | 0 | 0 |
+
+**Constats.**
+
+1. **La rupture est nette.** Sous la capacité, le ratio vaut 0,99 à 1,01, la pente est d'environ 0 et la résorption prend moins de 2 s. Au-delà, le débit livré plafonne et le retard grossit. Seul le palier 56 de C et D est intermédiaire (ratio 0,95, petite pente positive) : c'est la marge qui le classera.
+2. **D atteint la capacité de C.** À ce niveau, le relay et les écritures PostgreSQL supplémentaires ne coûtent pas de débit. Ils coûtent de la **latence** : environ +280 ms au p50 (polling, H5).
+3. **Le rapport d'environ 10 entre B et C/D est celui du parallélisme réglé** (C06) : un worker B séquentiel contre `BULL_CONCURRENCY=10`. Il ne permet pas, à lui seul, de conclure sur H6 (supposition A9).
+4. **B est lent même sous sa capacité** : environ 2 s au p50, car le lot de 10 est envoyé message par message. La latence de B dépend du polling **et** de la taille du lot (à reprendre dans H5).
+5. **L'API ne limite jamais** : webhook ≤ 8 ms au p95, aucune itération k6 abandonnée.
+6. Avec des paliers de 60 s, le ratio d'un palier tenu est d'environ 1,0, alors que les paliers de 15 s du test donnaient 0,93. D36 est confirmée.
+
+**Décisions ouvertes issues de ce bilan :**
+- **L'équité du parallélisme entre B et D (A9)** : comparer tels que configurés, à parallélisme égal, ou les deux. Elle conditionne la session avec le tiers rapide.
+- **Les marges du critère de capacité** : par exemple, ratio ≥ 0,98 et pente d'environ 0 (56 n'est pas tenu) ou ratio ≥ 0,95 (56 est tenu).
+- **La session avec le tiers rapide** : C et D démarrent plus haut (par exemple à 32 req/s), après le point précédent.
+
 ### Phase 2 : E01 à E07
 
 **But.** Rejouer les sept expériences aux débits déduits, avec le tiers réaliste, et mesurer leur **variance**.

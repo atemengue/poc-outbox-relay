@@ -299,4 +299,5 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Façon de jouer E06 : crash du relay seul (pas de doublon, constat C01) ou avec une rétention courte.
 - Volume, durées de panne, répétitions officielles, hypothèses, critères de complexité.
 - Tiers réaliste : débit et rafale du seau à jetons, expériences où activer les échecs aléatoires (forme tranchée : D28 à D30).
+- Équité du parallélisme B/D (A9, C06) : comparer tels que configurés (1 worker B séquentiel contre `BULL_CONCURRENCY=10`), à parallélisme égal, ou les deux. Conditionne la phase 1 avec le tiers rapide et H6.
 - Recalibrage (déroulé et phase 1 tranchés : D31 à D37) : marges du critère de capacité et fractions de la capacité pour E01, E07 et E08 après la phase 1 ; forme du pic et contenu d'E08.

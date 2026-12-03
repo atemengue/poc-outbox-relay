@@ -487,6 +487,10 @@ Un appel `docker stats --no-stream` prend environ 2 à 3 s. Avec `SAMPLE_INTERVA
 
 Lors d'un run de calibrage (10 req/s, 30 s, Redis tué 5 s, sans persistance), D n'a rien perdu et C a perdu 73 paiements. À ce débit, la file est vide presque en permanence : il n'y a quasiment aucun job dans Redis au moment du kill. La faille de D17 n'a donc pas eu l'occasion de se produire. **Pour la mesurer, il faut des jobs en attente au moment du kill** (panne du tiers simultanée, charge plus forte, ou worker arrêté). C'est à prévoir dans le protocole d'E04.
 
+### C06 : La capacité mesurée reflète le parallélisme réglé (phase 1, tiers lent)
+
+Avec le tiers lent, B plafonne vers 5,3 msg/s, et C et D vers 53 msg/s, soit un rapport d'environ 10. C'est exactement le rapport entre un worker B qui envoie un message à la fois et `BULL_CONCURRENCY=10`. La capacité de chaque config est d'environ (envois simultanés) / (latence moyenne du tiers, environ 185 ms). L'écart mesure donc surtout **le parallélisme choisi par paramètre**, pas une propriété de l'outbox ni de BullMQ : la supposition A9 n'est pas vérifiée telle quelle. **Décision ouverte** : comparer B et D tels que configurés, à parallélisme égal, ou les deux. Voir `CALIBRAGE.md`, phase 1.
+
 ### C03 : Idempotence vérifiée avant l'envoi
 
 La vérification dans `processed_messages` précède l'envoi. Deux jobs du même message traités **en même temps** peuvent encore passer tous les deux : la livraison reste au moins une fois.
