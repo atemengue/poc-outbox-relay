@@ -10,6 +10,8 @@
 #   E07 (D42)                  24 et 60 req/s (lent), 224 et 560 req/s (rapide)
 #   B×10 (D46)                 dans E01, E02 et E07
 #   E06 (D45)                  rétention normale et BULL_KEEP_JOBS=0, idempotence on/off
+#   E06 réponse perdue (D54)   MOCK_ACCEPT_LOST_P=0.05, sans crash, idempotence on/off
+#   E04 attente (D53)          SETTLE_TIMEOUT_S=600 (traîne de backoff après les 429)
 #   répétitions (D33, D50)     3 pour E01, E02 et E07 à 50 % ; 1 ailleurs et à 125 %
 #   charge et pannes (D48)     60 s, panne à 20 s, 10 s (E02, E05), 5 s (E04),
 #                              redémarrage après 3 s (E03, E06)
@@ -18,6 +20,7 @@
 #
 # Usage : SESSION=1|2|3 ./infra/phase2.sh     (D51)
 #   1 : E01 et E02     2 : E03 à E06     3 : E07
+#   2b : rejeu d'E04 (banc corrigé, I33) et E06 « réponse perdue » (6 runs)
 #   DRY_RUN=1 affiche la liste des runs sans rien lancer.
 # Produit : results/phase2_s<N>_<date>/runs.txt et report.md
 #
@@ -26,7 +29,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-SESSION=${SESSION:?SESSION=1, 2 ou 3}
+SESSION=${SESSION:?SESSION=1, 2, 2b ou 3}
 COMMON="DURATION=60s SETTLE_TIMEOUT_S=180 MOCK_FAIL_503_P=0 MOCK_ACCEPT_LOST_P=0"
 LENT="MOCK_LATENCY_P50_MS=170 MOCK_LATENCY_P99_MS=450 MOCK_RATE_LIMIT_PER_S=24"
 RAPIDE="MOCK_LATENCY_P50_MS=15 MOCK_LATENCY_P99_MS=100 MOCK_RATE_LIMIT_PER_S=224"
@@ -48,6 +51,20 @@ cfg() {
 RUNS=()
 add() { RUNS+=("$1|$2"); }
 
+# E04 (D52, D53) : 24 req/s, Redis tué 5 s, sans persistance puis avec AOF.
+add_e04() {
+  for c in C D; do
+    add 1 "EXPERIMENT=E04 $(cfg $c) RATE=24 $LENT FAULT_AT_S=20 DOWN_S=5 REDIS_FAULT=kill SETTLE_TIMEOUT_S=600"
+    add 1 "EXPERIMENT=E04 $(cfg $c) RATE=24 $LENT FAULT_AT_S=20 DOWN_S=5 REDIS_FAULT=kill SETTLE_TIMEOUT_S=600 REDIS_ARGS=--appendonly_yes"
+  done
+}
+# E06 « réponse perdue » (D54) : le tiers envoie mais la réponse se perd.
+add_e06_lost() {
+  for idem in on off; do
+    add 1 "EXPERIMENT=E06 $(cfg D) RATE=$NOMINAL_LENT $LENT E06_FAULT=lost MOCK_ACCEPT_LOST_P=0.05 IDEMPOTENCY=$idem"
+  done
+}
+
 case $SESSION in
   1)
     for rep in 1 2 3; do
@@ -63,16 +80,17 @@ case $SESSION in
     for c in A B C D; do
       add 1 "EXPERIMENT=E03 $(cfg $c) RATE=$NOMINAL_LENT $LENT FAULT_AT_S=20 RESTART_AFTER_S=3"
     done
-    for c in C D; do
-      add 1 "EXPERIMENT=E04 $(cfg $c) RATE=24 $LENT FAULT_AT_S=20 DOWN_S=5 REDIS_FAULT=kill"
-      add 1 "EXPERIMENT=E04 $(cfg $c) RATE=24 $LENT FAULT_AT_S=20 DOWN_S=5 REDIS_FAULT=kill REDIS_ARGS=--appendonly_yes"
-    done
+    add_e04
     add 1 "EXPERIMENT=E05 $(cfg D) RATE=$NOMINAL_LENT $LENT FAULT_AT_S=20 DOWN_S=10"
     for keep in 1000 0; do
       for idem in on off; do
         add 1 "EXPERIMENT=E06 $(cfg D) RATE=$NOMINAL_LENT $LENT FAULT_AT_S=20 RESTART_AFTER_S=3 BULL_KEEP_JOBS=$keep IDEMPOTENCY=$idem"
       done
-    done ;;
+    done
+    add_e06_lost ;;
+  2b)
+    add_e04
+    add_e06_lost ;;
   3)
     for rep in 1 2 3; do
       for c in B Bx10 C D; do
@@ -84,7 +102,7 @@ case $SESSION in
       add 1 "EXPERIMENT=E07 $(cfg $c) RATE=60 $LENT"
       add 1 "EXPERIMENT=E07 $(cfg $c) RATE=560 $RAPIDE"
     done ;;
-  *) echo "SESSION=1, 2 ou 3" >&2; exit 2 ;;
+  *) echo "SESSION=1, 2, 2b ou 3" >&2; exit 2 ;;
 esac
 
 if [[ ${DRY_RUN:-0} == 1 ]]; then

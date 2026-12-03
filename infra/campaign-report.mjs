@@ -105,7 +105,8 @@ for (const dir of dirs) {
     variant: [
       { '170': 'lent', '15': 'rapide' }[env.MOCK_LATENCY_P50_MS ?? ''] ?? (Number(env.MOCK_LATENCY_P50_MS || 0) > 0 ? `latence ${env.MOCK_LATENCY_P50_MS} ms` : null),
       Number(env.OUTBOX_WORKERS ?? 1) > 1 && `${env.OUTBOX_WORKERS} workers`, env.REDIS_FAULT && `redis ${env.REDIS_FAULT}`, env.REDIS_ARGS?.includes('appendonly yes') && 'AOF',
-      env.EXPERIMENT === 'E06' && `keep ${env.BULL_KEEP_JOBS}`, env.EXPERIMENT === 'E06' && `idem ${env.IDEMPOTENCY}`,
+      env.EXPERIMENT === 'E06' && (env.E06_FAULT === 'lost' ? `réponses perdues ${Number(env.MOCK_ACCEPT_LOST_P) * 100} %` : `keep ${env.BULL_KEEP_JOBS}`),
+      env.EXPERIMENT === 'E06' && `idem ${env.IDEMPOTENCY}`,
       `r${ctx.repetition ?? 1}`].filter(Boolean).join(', '),
     rate: Number(env.RATE),
     created: r.created,

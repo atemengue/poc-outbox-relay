@@ -223,7 +223,7 @@ Une seule répétition par palier. Les paliers limites (B à 40 req/s avec le ti
 **Points à vérifier :**
 - E04 : y a-t-il maintenant des jobs en attente dans Redis au moment du kill ? C'est la condition pour tester H2 (C05).
 - E02 : un écart de rattrapage apparaît-il entre B et D (H4) ?
-- E06 : faut-il une rétention courte pour produire un doublon (C01, décision ouverte) ?
+- E06 : faut-il une rétention courte pour produire un doublon (C01, décision ouverte) ? Réponse de la session 2 : non, aucun doublon même ainsi (C09) ; variante « réponse perdue » ajoutée (D54).
 
 **Point de décision 2 :**
 - les seuils marqués « à calibrer » dans `HYPOTHESES_ASSUMPTIONS.md` (latence p95, rattrapage, doublons, coût) ;
@@ -262,8 +262,28 @@ WAL par message : A et C environ 0,25 à 0,4 Kio ; B et B×10 environ 1,3 à 1,6
 1. **Variance très faible** entre répétitions : moins de 3 % sur la latence et le rattrapage, pertes identiques ; environ 10 à 20 % sur le CPU ; le WAL par message est plus bruité (par exemple 1,2 à 2,0 Kio pour B×10), car il y a peu de messages par run. À utiliser au point de décision 2 pour les marges et le nombre de répétitions.
 2. **H1 dans le bon sens** : A perd exactement les paiements arrivés pendant la panne (2,5 × 10 = 25) ; B, B×10, C et D ne perdent rien.
 3. **H4 dans le bon sens, mais par le parallélisme** : D rattrape en 8,2 s contre 10,0 s pour B, et B×10 fait comme C (7,7 à 7,8 s), comme en C06.
-4. **Écart non expliqué** : le p95 de bout en bout de D en E02 (15,3 s) est le double de celui de C et B×10 (7,5 s), proche de celui de B. À analyser (répartition des délais) avant toute interprétation.
+4. **Écart de p95 expliqué : un artefact statistique.** Le p95 de bout en bout de D en E02 (15,3 s) est le double de celui de C et B×10 (7,5 s). Les délais se rangent par paliers de backoff : D a 8 messages au-delà de 12 s, C en a 7. Avec environ 150 messages, le p95 est le 8ᵉ plus lent : un seul message de plus dans le palier haut fait sauter le p95 d'un palier à l'autre. **À ce volume, le p95 n'est pas fiable pour comparer les configs en E02** ; il vaut mieux compter les messages par palier, ou prendre le délai moyen ou le rattrapage. À trancher au point de décision 2.
 5. **Disjoncteur** : environ 71 à 79 appels inutiles au tiers pendant 10 s de panne, pour toutes les configurations qui réessaient.
+
+### Phase 2, session 2 : E03 à E06 (2026-12-03)
+
+13 runs, aucun échec. Rapport : `results/phase2_s2_20261203-002740/report.md`. Calibrage, pas des résultats.
+
+| | A | B | C | D |
+|---|---|---|---|---|
+| E03, crash de l'API après un COMMIT : perdus | **1** | 0 | **1** | 0 |
+| E05, relay arrêté 10 s : perdus | – | – | – | 0 (rattrapage 0,7 s) |
+| E06, crash du relay (4 variantes) : doublons | – | – | – | 0 |
+
+**Constats.**
+1. **E03 et E05 vont dans le sens de H1**, sur une seule répétition.
+2. **E04 n'était pas interprétable**, pour trois raisons :
+   - **Banc** : le volume Redis gardait le `dump.rdb` d'un run précédent. Au redémarrage de Redis pendant la panne, ces clés (1 004) étaient rechargées en pleine mesure. De plus, le suivi du retard s'arrêtait au kill de Redis. Les deux sont corrigés (I33).
+   - **D : les « perdus » n'étaient pas des pertes.** Après le redémarrage de Redis, le rattrapage dépasse la limite du tiers (24/s) : environ 1 450 refus 429 par run. Les jobs refusés repartent en backoff exponentiel (7 tentatives, puis 64 s d'attente), au-delà de l'attente de 180 s. Reproduit sur banc corrigé : 39 jobs `delayed`, **tous livrés** une fois l'attente prolongée (C08). D'où une attente de 600 s pour E04 (D53).
+   - **C** : aucun 429. Les pertes (174 sans persistance, 167 avec AOF) sont réelles, mais mesurées sur le banc contaminé. À rejouer.
+3. **E06 ne peut pas produire de doublon par un crash du relay**, même avec `BULL_KEEP_JOBS=0` et sans idempotence (C09). La variante attendue par D45 ne teste donc pas l'idempotence. Une variante « réponse perdue » est ajoutée (D54).
+
+**À rejouer** (`SESSION=2b ./infra/phase2.sh`, 6 runs) : les 4 runs d'E04, puis les 2 runs d'E06 « réponse perdue ».
 
 ### Phase 3 : E08, journée de lancement
 

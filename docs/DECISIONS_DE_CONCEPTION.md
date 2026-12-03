@@ -618,6 +618,28 @@ Décisions du 2026-12-02.
   - E04 s'écarte de « charge nominale » ; son scénario le précise (`TACTIQUES_RESILIENCE.md`).
   - 24 req/s est exactement la limite du seau du tiers lent (D43) : quelques 429 sont possibles. Ils sont retentés comme les 503 et apparaissent dans la colonne « Refus 429 ».
 
+## Après la session 2 de la phase 2
+
+### D53 : Attente de résorption pour E04
+
+- **Contexte.** En E04, D n'avait rien perdu : ses « perdus » étaient des jobs en backoff après une cascade de 429 au redémarrage de Redis (C08). Les 10 tentatives cumulent jusqu'à environ 511 s de backoff, au-delà du plafond de 180 s de D49.
+- **Options.**
+  1. 600 s pour E04 seulement.
+  2. Garder 180 s, et séparer dans le rapport les jobs encore en file des messages absents de Redis.
+  3. Les deux.
+- **Choix.** Option 1 : `SETTLE_TIMEOUT_S=600` pour E04. On distingue ainsi une perte réelle (H2) d'un retard. Les autres expériences gardent D49.
+- **Conséquence.** E04 est rejoué sur le banc corrigé (I33), dans la session `2b`.
+
+### D54 : Variante d'E06 « réponse perdue »
+
+- **Contexte.** Un crash du relay ne produit aucun doublon, même avec une rétention nulle et sans idempotence (C09). E06 tel que prévu par D45 ne sollicite donc jamais l'idempotence. La vraie source de doublons est la réponse perdue du tiers (D30, I26) : le courriel est parti, mais le worker ne le sait pas et réessaie.
+- **Options.**
+  - Ajouter une variante « réponse perdue » (révise D47 pour cette seule variante), ou garder E06 tel quel et reformuler H3.
+  - Probabilité : 2 %, 5 % ou 10 %.
+  - Configs : D seule (idempotence on/off), ou B, C et D.
+- **Choix.** Variante ajoutée, `MOCK_ACCEPT_LOST_P=0.05` (environ 7 réponses perdues sur 150 messages), D seule, idempotence on et off, sans crash (`E06_FAULT=lost`). Les autres échecs aléatoires restent à 0 (D47).
+- **Attendu, à vérifier.** Des doublons **aussi avec idempotence** : `processed_messages` n'est écrit qu'après un envoi réussi, donc une réponse perdue laisse le message non marqué. On mesure la limite réelle du « au moins une fois ». Test manuel (20 s) : 2 réponses perdues, 2 doublons avec idempotence.
+
 ---
 
 ## Choix d'implémentation
@@ -655,6 +677,7 @@ Décisions du 2026-12-02.
 | I29 | Phase 1 : paliers sous l'étiquette `EXPERIMENT=CAP`. Montée ×2 depuis `START_RATE=4` ; arrêt au premier palier dont le ratio livré / envoyé passe sous `STOP_RATIO=0.9` ; affinage à 1,25, 1,5 et 1,75 fois le dernier palier passé. **`STOP_RATIO` est une heuristique d'arrêt, provisoire, pas le critère de capacité** | Si le ratio est ≥ 0,9 au palier L et < 0,9 au palier 2L, la capacité est entre environ 0,9 L et 1,8 L : l'affinage couvre cet intervalle. Les indicateurs sont calculés sur la seconde moitié de la fenêtre de charge pour exclure la montée | `infra/phase1-capacity.sh`, `infra/capacity-report.mjs` |
 | I30 | B×N : `OUTBOX_WORKERS=N` dans `run.sh` (`--scale outbox-worker=N`, mode `outbox` seulement, suffixe `xN` dans le nom du run) ; dans les rapports, le CPU et la mémoire d'un service sont la **somme de ses répliques** à chaque instant. Correctif : le tableau des options `--scale` est développé par `${SCALE[@]+"${SCALE[@]}"}`, car le bash de macOS (3.2) refuse un tableau vide sous `set -u` (les runs C et D échouaient au démarrage) | Comparer le coût réel de B×10 avec D (H7) ; avant, les répliques étaient moyennées ou listées à part | `infra/run.sh`, `infra/campaign-report.mjs`, `infra/phase1-capacity.sh` |
 | I31 | Règle d'arrêt de la montée en phase 1 = **le verdict D40 lui-même** (palier non tenu), au lieu du seuil séparé `STOP_RATIO=0.9` de I29 | Avec le tiers rapide, C à 512 req/s avait un ratio de 0,906 : non tenu, mais au-dessus de 0,9. La montée a continué et l'affinage est tombé au-dessus de la capacité ; C a dû être rejoué | `infra/phase1-capacity.sh`, `infra/capacity-report.mjs --held` |
+| I33 | Chaque run repart d'un **volume Redis vide** (`docker compose rm -sf redis` puis `docker volume rm` du volume `redisdata`, avant le démarrage) ; les boucles d'échantillonnage en arrière-plan lèvent `set -e` (`set +e` dans le sous-shell) ; E06 prend `E06_FAULT=crash\|lost` (D54) | En E04, Redis rechargeait au redémarrage le `dump.rdb` d'un run précédent (1 004 clés étrangères). Le sous-shell du suivi du retard héritait de `set -e` et mourait au kill de Redis : plus aucun relevé après la panne | `infra/run.sh`, `infra/phase2.sh`, `infra/campaign-report.mjs` |
 | I32 | Script de phase 2 : E02 à E06 joués au **débit nominal d'E01 avec le tiers lent** (2,5 req/s), puisque leurs scénarios d'attributs de qualité précisent « charge nominale » ; le rapport de campagne affiche le niveau de latence, la répétition, la rétention (E06) et les refus 429 | Lecture directe de `TACTIQUES_RESILIENCE.md` ; à remettre en cause pour E04 si la file reste vide au moment du kill (C05) | `infra/phase2.sh`, `infra/campaign-report.mjs` |
 
 ## Constats
@@ -686,6 +709,16 @@ Avec le tiers lent, B plafonne vers 5,3 msg/s, et C et D vers 53 msg/s, soit un 
 ### C07 : À parallélisme égal, B×10 rejoint C et D en débit, mais pas en latence ni en coût (phase 1, tiers lent)
 
 Avec le tiers lent, B×10 a la même capacité que C et D selon D40 (48 req/s). Sa latence de bout en bout est plus basse que celle de D à faible charge (328 ms contre 449 ms à 16 req/s), mais environ deux fois plus haute près de la capacité (1 132 ms contre 583 ms à 48 req/s), car chaque worker envoie son lot message par message. Ses 10 processus coûtent environ 249 Mio et 17 % de CPU, contre environ 124 Mio et 11 % pour le worker et le relay de D (plus Redis, environ 13 Mio). H7 pourrait donc s'inverser à parallélisme égal. Voir `CALIBRAGE.md`, phase 1.
+
+### C08 : En E04, D ne perd rien, mais une cascade de 429 crée une longue traîne
+
+Au redémarrage de Redis, le relay republie d'un coup les lignes `pending` accumulées, et les 10 workers BullMQ dépassent la limite du tiers lent (24/s). Les jobs refusés (429) repartent en backoff exponentiel. Session 2 : environ 1 450 refus 429 par run, et 42 et 49 messages non livrés après 180 s. Reproduit sur banc corrigé (I33) : 39 jobs dans `delayed`, chacun après 7 échecs 429, prochaine tentative dans 64 s ; tous livrés quand l'attente est prolongée. C n'a aucun 429 : il n'a pas de rattrapage, puisque ses messages pendant la panne sont perdus.
+
+**Conséquences.** L'attente d'E04 passe à 600 s (D53). Pour l'ADR, ce rattrapage en rafale contre un tiers limité est un coût propre aux configs qui conservent les messages ; un limiteur côté émetteur (`TACTIQUES_RESILIENCE.md`, section 3) l'éviterait.
+
+### C09 : Même avec une rétention nulle et sans idempotence, un crash du relay ne produit aucun doublon (E06, session 2)
+
+Les 4 variantes de D45 (rétention 1000 ou 0, idempotence on ou off) donnent 0 doublon, alors que la panne a bien eu lieu (crash journalisé). Le mécanisme de C01 joue quelle que soit la rétention : le worker marque la ligne `sent` (UPDATE sans condition sur le statut) juste après le ROLLBACK du relay, et la ligne n'est jamais republiée. Le doublon de `infra/check-step6.sh` venait d'une remise en `pending` **faite par SQL**, pas d'un crash. D45 attendait à tort un doublon sans idempotence. Voir D54.
 
 ### C03 : Idempotence vérifiée avant l'envoi
 

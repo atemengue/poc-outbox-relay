@@ -88,7 +88,7 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
   `EXPERIMENT=E02 DELIVERY_MODE=outbox RATE=10 DURATION=30s FAULT_AT_S=5 DOWN_S=10 SETTLE_TIMEOUT_S=120 ./infra/run.sh`
   Il produit `results/<date>_<E>_<config>_r<n>/` : `context.json`, `events.jsonl`, `stats.jsonl`, `redis.jsonl`, `backlog.jsonl` (retard pendant le run), `pg_before/after.json`, `receptions.json`, `outbox.csv`, `payments.csv`, `reconcile.json`, `k6-summary.json`, `logs/` et `summary.txt`. **Vide les tables et Redis.**
 - `./infra/phase1-capacity.sh` : recalibrage, phase 1 (capacité de B, B×10 `outbox@10`, C et D aux deux niveaux de latence, `docs/CALIBRAGE.md`). Variables en tête du script (`LEVELS`, `MODES`, `START_RATE`, `RATES`). Environ 25 à 50 min par niveau. Produit `results/phase1_<date>/report.md`. **Vide les tables et Redis.**
-- `SESSION=1|2|3 ./infra/phase2.sh` : recalibrage, phase 2 (1 : E01 et E02, 45 runs ; 2 : E03 à E06, 13 runs ; 3 : E07, 32 runs). `DRY_RUN=1` liste les runs. Produit `results/phase2_s<N>_<date>/report.md`. **Vide les tables et Redis.**
+- `SESSION=1|2|2b|3 ./infra/phase2.sh` : recalibrage, phase 2 (1 : E01 et E02, 45 runs ; 2 : E03 à E06, 15 runs ; 2b : rejeu d'E04 et E06 « réponse perdue », 6 runs ; 3 : E07, 32 runs). `DRY_RUN=1` liste les runs. Produit `results/phase2_s<N>_<date>/report.md`. **Vide les tables et Redis.**
 - `./infra/check-step1.sh` : vérifie la stack (healthy, limites, schéma, config Redis, ports hôtes). Sortie non nulle en cas d'échec.
 - `docker compose --profile tools up -d` : ajoute Adminer (http://localhost:8080, serveur `postgres`, `poc`/`poc`/`poc`). Hors mesures : l'arrêter pendant les runs (`docker compose stop adminer`).
 
@@ -289,6 +289,8 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - `openMailQueue()` renvoie un handle dont `close()` ferme la file **et** la connexion : BullMQ ne ferme pas une connexion ioredis fournie, et le processus ne s'arrêterait jamais.
 - D, crash du relay entre `queue.add()` et COMMIT : le worker qui a déjà envoyé attend le verrou de la ligne, puis la marque `sent` après le ROLLBACK. Le relay ne la republie donc pas. Un doublon n'apparaît que si une ligne repasse `pending` alors que son job a quitté Redis (rétention). C'est ce cas que `IDEMPOTENCY` couvre.
 - D : le relay ne lit que `pending` (décision). Une ligne `published` dont le job a disparu de Redis n'est pas reprise : E04 se joue avec et sans AOF (`REDIS_ARGS`).
+- E06 a deux variantes (`E06_FAULT=crash|lost`, D54). Le crash du relay ne produit aucun doublon, même avec `BULL_KEEP_JOBS=0` (C09) ; la réponse perdue du tiers en produit même avec idempotence, car `processed_messages` n'est écrit qu'après un envoi réussi.
+- `infra/run.sh` supprime le volume Redis avant chaque run (I33) : sinon Redis recharge au redémarrage (E04) les données d'un run précédent.
 - `FAULT_RELAY_CRASH_AFTER_ADD=1` (test seulement, hors `config.ts`) : le relay s'arrête net après les `add()` du premier lot, avant le COMMIT. Sert à E06.
 - Idempotence : la vérification `processed_messages` précède l'envoi. Deux jobs du même message traités en parallèle peuvent encore passer tous les deux : au moins une fois.
 - Formule du backoff BullMQ 6 vérifiée dans `node_modules` : `2^(attemptsMade - 1) × delay`, identique à `backoffDelayMs` (B).
@@ -300,5 +302,5 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Contraintes de schéma pour les invariants L4 et L7 (`UNIQUE (aggregate_id, type)`, `CHECK` sur `status`) : voir `docs/INVARIANTS.md`, section 4.
 - Disjoncteur (circuit breaker) sur l'appel au tiers : l'ajouter à B et D, ou le citer comme amélioration hors POC (`docs/TACTIQUES_RESILIENCE.md`, section 3).
 - Volume, durées de panne, répétitions officielles, hypothèses, critères de complexité.
-- Tiers réaliste : échecs aléatoires dans E08 ou non (phase 3 ; aucun en phase 2, D47).
+- Tiers réaliste : échecs aléatoires dans E08 ou non (phase 3 ; aucun en phase 2, D47, sauf la variante d'E06 « réponse perdue », D54).
 - Recalibrage : phase 1 faite et point de décision 1 tranché (D31 à D44). Restent la phase 2 (E01 à E07), la forme du pic et le contenu d'E08 (phase 3).

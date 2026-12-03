@@ -113,7 +113,7 @@ Chaque expérience est un scénario de disponibilité (ou de performance pour E0
 | Artefact | La file BullMQ |
 | Environnement | Charge plus élevée que la charge nominale (24 req/s avec le tiers lent, D52), pour avoir **des jobs en attente dans Redis** au moment de la panne (sinon le scénario ne teste rien, voir C05) |
 | Réponse | C : pertes attendues (faiblesse voulue). D : les lignes `pending` attendent le retour de Redis ; les jobs `published` perdus ne sont pas repris (D17) |
-| Mesure | Pertes selon la persistance (H2) ; temps de rattrapage |
+| Mesure | Pertes selon la persistance (H2) ; temps de rattrapage ; refus 429 pendant le rattrapage (C08). Attente de résorption de 600 s (D53) |
 | Tactiques mises à l'épreuve | Rollback (relay), checkpoint (AOF) |
 | Configs | C, D |
 
@@ -135,11 +135,11 @@ Chaque expérience est un scénario de disponibilité (ou de performance pour E0
 | Élément | Valeur |
 |---|---|
 | Source | Interne : le processus relay |
-| Stimulus | Arrêt brutal après les `queue.add()` d'un lot, avant le COMMIT (SIGUSR2, I21) |
+| Stimulus | Variante « crash » : arrêt brutal après les `queue.add()` d'un lot, avant le COMMIT (SIGUSR2, I21). Variante « réponse perdue » (D54) : le tiers envoie le courriel mais sa réponse se perd (`MOCK_ACCEPT_LOST_P=0.05`) |
 | Artefact | Le relay, la file, le worker |
 | Environnement | Charge nominale ; `IDEMPOTENCY=on\|off` ; rétention `BULL_KEEP_JOBS` |
 | Réponse | Les lignes non marquées sont republiées avec le même `jobId` ; aucun envoi en double |
-| Mesure | 0 perte ; doublons avec et sans idempotence (H3). Voir C01 : sans rétention courte, ce scénario ne produit pas de doublon |
+| Mesure | 0 perte ; doublons avec et sans idempotence (H3). La variante « crash » ne produit aucun doublon, même avec une rétention nulle (C01, C09). Dans la variante « réponse perdue », des doublons sont attendus même avec idempotence (envoi fait, marquage absent) : c'est la limite du « au moins une fois » |
 | Tactiques mises à l'épreuve | Producteur idempotent, récepteur idempotent |
 | Configs | D |
 

@@ -15,6 +15,9 @@
 #   E03, E06          FAULT_AT_S (armement), RESTART_AFTER_S (redémarrage après le crash)
 #   E04               REDIS_FAULT=stop|kill ; REDIS_ARGS pour la persistance
 #   E06               IDEMPOTENCY=on|off, BULL_KEEP_JOBS (rétention)
+#                     E06_FAULT=crash (défaut : crash du relay, FAULT_AT_S et
+#                     RESTART_AFTER_S) | lost (réponses perdues du tiers,
+#                     MOCK_ACCEPT_LOST_P > 0, sans crash ; D54)
 # Tiers réaliste (toutes expériences, D27 à D30 ; 0 ou absent = désactivé) :
 #   MOCK_LATENCY_P50_MS, MOCK_LATENCY_P99_MS, MOCK_SEED,
 #   MOCK_RATE_LIMIT_PER_S, MOCK_RATE_BURST, MOCK_FAIL_503_P, MOCK_ACCEPT_LOST_P
@@ -57,7 +60,15 @@ allowed() {
 case $EXPERIMENT in
   E02|E05) need FAULT_AT_S DOWN_S ;;
   E04) need FAULT_AT_S DOWN_S REDIS_FAULT ;;
-  E03|E06) need FAULT_AT_S RESTART_AFTER_S ;;
+  E03) need FAULT_AT_S RESTART_AFTER_S ;;
+  E06)
+    export E06_FAULT=${E06_FAULT:-crash}
+    case $E06_FAULT in
+      crash) need FAULT_AT_S RESTART_AFTER_S ;;
+      lost) awk -v p="${MOCK_ACCEPT_LOST_P:-0}" 'BEGIN { exit !(p > 0) }' \
+              || { echo "E06_FAULT=lost exige MOCK_ACCEPT_LOST_P > 0" >&2; exit 2; } ;;
+      *) echo "E06_FAULT : crash ou lost" >&2; exit 2 ;;
+    esac ;;
 esac
 
 VARIANT=$DELIVERY_MODE; (( OUTBOX_WORKERS > 1 )) && VARIANT="${DELIVERY_MODE}x${OUTBOX_WORKERS}"
@@ -75,7 +86,11 @@ psql_json() { docker compose exec -T postgres psql -U poc -d poc -tAc "$1"; }
 echo "Run $RUN_ID"
 
 # ── 1. Démarrage et remise à zéro ───────────────────────────────────────
-# Redis est recréé si REDIS_ARGS change (persistance), puis vidé.
+# Redis repart d'un volume VIDE à chaque run (I33) : sinon un dump.rdb ou un
+# AOF laissé par un run précédent est rechargé au redémarrage de Redis en
+# E04 (clés d'un autre run injectées en pleine mesure).
+docker compose rm -sf redis > /dev/null 2>&1
+docker volume rm -f "${COMPOSE_PROJECT_NAME:-$(basename "$PWD")}_redisdata" > /dev/null 2>&1
 docker compose up -d --wait postgres redis > /dev/null 2>&1
 SCALE=(); [[ $DELIVERY_MODE == outbox ]] && SCALE=(--scale "outbox-worker=$OUTBOX_WORKERS")
 COMPOSE_PROFILES=$DELIVERY_MODE docker compose up -d --wait ${SCALE[@]+"${SCALE[@]}"} > /dev/null 2>&1
@@ -89,7 +104,7 @@ node -e '
   const keys = process.argv[1].split(" ");
   const env = Object.fromEntries(keys.map((k) => [k, process.env[k] ?? null]));
   console.log(JSON.stringify({ ...JSON.parse(process.argv[2]), env }, null, 2));
-' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE SAMPLE_INTERVAL_S BACKLOG_INTERVAL_S OUTBOX_WORKERS MOCK_LATENCY_P50_MS MOCK_LATENCY_P99_MS MOCK_SEED MOCK_RATE_LIMIT_PER_S MOCK_RATE_BURST MOCK_FAIL_503_P MOCK_ACCEPT_LOST_P" \
+' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE E06_FAULT SAMPLE_INTERVAL_S BACKLOG_INTERVAL_S OUTBOX_WORKERS MOCK_LATENCY_P50_MS MOCK_LATENCY_P99_MS MOCK_SEED MOCK_RATE_LIMIT_PER_S MOCK_RATE_BURST MOCK_FAIL_503_P MOCK_ACCEPT_LOST_P" \
   "$(printf '{"run_id":"%s","repetition":%s,"started_at":"%s","git_commit":"%s","git_dirty":%s,"docker":{"version":"%s","ncpu":%s,"mem_bytes":%s,"os":"%s"},"image":"%s","redis_config":{"appendonly":"%s","save":"%s"},"mock_behavior":%s}' \
     "$RUN_ID" "$REP" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git rev-parse HEAD)" "$git_dirty" \
     "$(docker version --format '{{.Server.Version}}')" "$(docker info --format '{{.NCPU}}')" \
@@ -118,6 +133,7 @@ psql_json "$PG_SNAPSHOT" > "$RUN/pg_before.json"
 # ── 3. Échantillonnage des ressources (arrière-plan) ────────────────────
 SAMPLE_INTERVAL_S=${SAMPLE_INTERVAL_S:?}
 (
+  set +e
   while :; do
     ts=$(date +%s)
     docker stats --no-stream --format '{{json .}}' $(docker compose ps -q 2>/dev/null) 2>/dev/null \
@@ -135,8 +151,10 @@ disown "$SAMPLER"   # pas de message « Terminated » à l'arrêt
 # Une ligne par relevé dans backlog.jsonl :
 #   outbox : lignes par statut ; queue : jobs BullMQ par état (C, D) ;
 #   mock   : réceptions et paiements distincts reçus.
-# Une source injoignable (Redis coupé en E04…) donne null, pas d'arrêt.
+# Une source injoignable (Redis coupé en E04…) donne null, pas d'arrêt :
+# le sous-shell hérite de « set -e », qu'il faut lever ici (I33).
 (
+  set +e
   while :; do
     t=$(python3 -c 'import time; print(f"{time.time():.3f}")')
     o=$(psql_json "SELECT json_build_object(
@@ -197,7 +215,8 @@ fault() {
   esac
 }
 FAULT_PID=""
-if [[ $EXPERIMENT =~ ^E0[2-6]$ ]]; then fault & FAULT_PID=$!; fi
+# E06_FAULT=lost : pas de panne programmée, les réponses perdues viennent du mock.
+if [[ $EXPERIMENT =~ ^E0[2-6]$ && ${E06_FAULT:-crash} != lost ]]; then fault & FAULT_PID=$!; fi
 
 # ── 5. Charge ───────────────────────────────────────────────────────────
 event load_start "RATE=$RATE DURATION=$DURATION"
