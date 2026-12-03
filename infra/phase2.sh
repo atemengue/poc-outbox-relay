@@ -17,6 +17,8 @@
 #                              redémarrage après 3 s (E03, E06)
 #   attente (D49)              SETTLE_TIMEOUT_S=180, au-delà « non livrés à la fin »
 #   échecs aléatoires (D47)    aucun
+#   E07 attente (D59)          SETTLE_TIMEOUT_S=600 (retard du pic, traîne de 429)
+#   graine du mock (D56)       MOCK_SEED = n° de répétition (variance réelle)
 #
 # Usage : SESSION=1|2|3 ./infra/phase2.sh     (D51)
 #   1 : E01 et E02     2 : E03 à E06     3 : E07
@@ -94,13 +96,13 @@ case $SESSION in
   3)
     for rep in 1 2 3; do
       for c in B Bx10 C D; do
-        add "$rep" "EXPERIMENT=E07 $(cfg $c) RATE=24 $LENT"
-        add "$rep" "EXPERIMENT=E07 $(cfg $c) RATE=224 $RAPIDE"
+        add "$rep" "EXPERIMENT=E07 $(cfg $c) RATE=24 $LENT SETTLE_TIMEOUT_S=600"
+        add "$rep" "EXPERIMENT=E07 $(cfg $c) RATE=224 $RAPIDE SETTLE_TIMEOUT_S=600"
       done
     done
     for c in B Bx10 C D; do
-      add 1 "EXPERIMENT=E07 $(cfg $c) RATE=60 $LENT"
-      add 1 "EXPERIMENT=E07 $(cfg $c) RATE=560 $RAPIDE"
+      add 1 "EXPERIMENT=E07 $(cfg $c) RATE=60 $LENT SETTLE_TIMEOUT_S=600"
+      add 1 "EXPERIMENT=E07 $(cfg $c) RATE=560 $RAPIDE SETTLE_TIMEOUT_S=600"
     done ;;
   *) echo "SESSION=1, 2, 2b ou 3" >&2; exit 2 ;;
 esac
@@ -128,9 +130,9 @@ for entry in "${RUNS[@]}"; do
   log="$CAMPAIGN/run_$i.log"
   # shellcheck disable=SC2086
   if [[ -n $redis_args ]]; then
-    env $COMMON $spec REDIS_ARGS="$redis_args" ./infra/run.sh "$rep" > "$log" 2>&1
+    env $COMMON MOCK_SEED="$rep" $spec REDIS_ARGS="$redis_args" ./infra/run.sh "$rep" > "$log" 2>&1
   else
-    env $COMMON $spec ./infra/run.sh "$rep" > "$log" 2>&1
+    env $COMMON MOCK_SEED="$rep" $spec ./infra/run.sh "$rep" > "$log" 2>&1
   fi
   dir=$(grep -o 'results/[^ ]*' "$log" | tail -1)
   if [[ -n $dir && -f $dir/reconcile.json ]]; then

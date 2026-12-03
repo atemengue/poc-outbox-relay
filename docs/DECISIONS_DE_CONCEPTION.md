@@ -640,6 +640,53 @@ Décisions du 2026-12-02.
 - **Choix.** Variante ajoutée, `MOCK_ACCEPT_LOST_P=0.05` (environ 7 réponses perdues sur 150 messages), D seule, idempotence on et off, sans crash (`E06_FAULT=lost`). Les autres échecs aléatoires restent à 0 (D47).
 - **Attendu, à vérifier.** Des doublons **aussi avec idempotence** : `processed_messages` n'est écrit qu'après un envoi réussi, donc une réponse perdue laisse le message non marqué. On mesure la limite réelle du « au moins une fois ». Test manuel (20 s) : 2 réponses perdues, 2 doublons avec idempotence.
 
+## Gel du protocole : périmètre et répétitions
+
+Contexte : on fige `POC_CANVAS.md` avec le banc actuel ; l'idempotence (variantes `jobId`, rejeu manuel, clé côté tiers) et E08 partent sur une branche suivante.
+
+### D55 : E08 hors de la campagne officielle
+
+- **Options.** Hors campagne, sur la branche suivante ; ou définie maintenant (phase 3 avant le gel).
+- **Choix.** Hors campagne. La campagne officielle couvre E01 à E07. E08 et H9 sont reportées ; le récit de motivation reste le fil conducteur.
+
+### D56 : Graine du mock variable par répétition
+
+- **Contexte.** Graine fixe et backoff sans jitter : les répétitions sont quasi identiques (C08, 131,4 s au dixième près), et la variance est sous-estimée.
+- **Options.** `MOCK_SEED` = numéro de répétition ; ou graine fixe, déclarée comme limite.
+- **Choix.** `MOCK_SEED` = numéro de répétition, à partir de la session 3 et pour la campagne officielle. Les runs restent reproductibles.
+
+### D57 : Trois répétitions officielles
+
+- **Options.** 3 partout ; 5 partout ; 3, et 5 pour E04.
+- **Choix.** 3 partout. Limite à déclarer : le signal de H2 repose sur peu de jobs par run.
+
+### D58 : Session 3 complète, graine variable
+
+- **Contexte.** La phase 1 mesurait la capacité sans limite de débit ; E07 tourne à la limite du seau (50 %) et au-delà (125 %), d'où un risque de cascade de 429 comme en E04.
+- **Options.** Complète (32 runs) ; ou courte (16 runs, une répétition).
+- **Choix.** Complète, avec la graine variable (D56) : on mesure aussi la vraie variance qui servira aux marges.
+
+### D59 : Attente de 600 s pour E07
+
+- **Contexte.** À 125 % (60 et 560 req/s), le seau du tiers (24 et 224/s) laisse un gros retard à la fin de la charge, plus une traîne de 429.
+- **Options.** 600 s, comme E04 (D53) ; ou 180 s (D49).
+- **Choix.** `SETTLE_TIMEOUT_S=600` pour E07, dès la session 3. On mesure la résorption réelle après le pic, sans confondre un retard avec une perte.
+
+### D60 : Charge et pannes officielles
+
+- **Options.** Reprendre D48 tel quel ; ou une charge de 120 s.
+- **Choix.** D48 tel quel : charge de 60 s, panne à 20 s, d'une durée de 10 s (E02, E05) ou 5 s (E04), redémarrage après 3 s (E03, E06). Attente de 180 s (D49), sauf E04 et E07 : 600 s (D53, D59). Limite : environ 150 messages par run au débit nominal, donc un p95 fragile.
+
+### D61 : Variantes d'E06 officielles
+
+- **Options.** Crash avec rétention normale plus réponse perdue (4 variantes) ; les 6 variantes ; réponse perdue seule.
+- **Choix.** 4 variantes : crash du relay (`BULL_KEEP_JOBS=1000`) et réponse perdue à 5 % (D54), chacune avec idempotence on et off. La rétention nulle est abandonnée : elle ne change rien (C09).
+
+### D62 : E04 officiel tel quel
+
+- **Options.** Tel quel, avec un signal faible déclaré ; ou renforcé maintenant (jobs en attente au moment du kill).
+- **Choix.** Tel quel : 24 req/s, Redis tué 5 s, sans persistance puis avec AOF. Le canvas et l'ADR déclarent que le signal de H2 repose sur environ un job en attente par run. Un E04 renforcé part sur la branche suivante.
+
 ---
 
 ## Choix d'implémentation
