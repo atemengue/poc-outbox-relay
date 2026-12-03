@@ -84,7 +84,7 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
 - `./infra/check-step6.sh [N]` : preuve de D (panne du tiers, coupure de Redis sans perte, crash du relay, doublon avec et sans idempotence, `failed`). **Mêmes effets que check-step5.**
 - `infra/run.sh [répétition]` : un run d'expérience. Les variables sont décrites en tête du script. Exemple :
   `EXPERIMENT=E02 DELIVERY_MODE=outbox RATE=10 DURATION=30s FAULT_AT_S=5 DOWN_S=10 SETTLE_TIMEOUT_S=120 ./infra/run.sh`
-  Il produit `results/<date>_<E>_<config>_r<n>/` : `context.json`, `events.jsonl`, `stats.jsonl`, `redis.jsonl`, `pg_before/after.json`, `receptions.json`, `outbox.csv`, `payments.csv`, `reconcile.json`, `k6-summary.json`, `logs/` et `summary.txt`. **Vide les tables et Redis.**
+  Il produit `results/<date>_<E>_<config>_r<n>/` : `context.json`, `events.jsonl`, `stats.jsonl`, `redis.jsonl`, `backlog.jsonl` (retard pendant le run), `pg_before/after.json`, `receptions.json`, `outbox.csv`, `payments.csv`, `reconcile.json`, `k6-summary.json`, `logs/` et `summary.txt`. **Vide les tables et Redis.**
 - `./infra/check-step1.sh` : vérifie la stack (healthy, limites, schéma, config Redis, ports hôtes). Sortie non nulle en cas d'échec.
 - `docker compose --profile tools up -d` : ajoute Adminer (http://localhost:8080, serveur `postgres`, `poc`/`poc`/`poc`). Hors mesures : l'arrêter pendant les runs (`docker compose stop adminer`).
 
@@ -219,6 +219,7 @@ curl -X POST localhost:4000/send -H 'content-type: application/json' \
 curl localhost:4000/admin/receptions                            # {count, rejected, down, receptions[]}
 curl -X POST localhost:4000/admin/chaos -d '{"downForS":60}'   # panne du tiers (0 = fin de panne)
 curl -X POST localhost:4000/admin/reset
+curl localhost:4000/admin/stats                                 # compteurs seuls, sans le journal
 curl localhost:4000/admin/behavior                              # réglages du tiers réaliste (MOCK_*)
 curl -X POST localhost:4000/admin/behavior -d '{"latencyP50Ms":170,"latencyP99Ms":450}'   # à chaud, champs partiels
 k6 run -e RATE=50 -e DURATION=60s load/webhook.js              # valeurs d'exemple

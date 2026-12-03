@@ -18,6 +18,7 @@
 # Tiers réaliste (toutes expériences, D27 à D30 ; 0 ou absent = désactivé) :
 #   MOCK_LATENCY_P50_MS, MOCK_LATENCY_P99_MS, MOCK_SEED,
 #   MOCK_RATE_LIMIT_PER_S, MOCK_RATE_BURST, MOCK_FAIL_503_P, MOCK_ACCEPT_LOST_P
+# Suivi du retard : BACKLOG_INTERVAL_S (défaut 1) → backlog.jsonl
 # Toutes les valeurs sont des paramètres de run : volumes et durées sont à
 # calibrer, puis à figer dans docs/POC_CANVAS.md avant les runs officiels.
 #
@@ -31,6 +32,7 @@ need() { for v in "$@"; do [[ -n "${!v:-}" ]] || { echo "Variable obligatoire ma
 need EXPERIMENT DELIVERY_MODE RATE DURATION SETTLE_TIMEOUT_S
 REP=${1:-1}
 export DELIVERY_MODE RATE DURATION
+export BACKLOG_INTERVAL_S=${BACKLOG_INTERVAL_S:-1}
 
 # ── Compatibilité expérience / configuration (CLAUDE.md, « Expériences ») ──
 allowed() {
@@ -77,7 +79,7 @@ node -e '
   const keys = process.argv[1].split(" ");
   const env = Object.fromEntries(keys.map((k) => [k, process.env[k] ?? null]));
   console.log(JSON.stringify({ ...JSON.parse(process.argv[2]), env }, null, 2));
-' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE SAMPLE_INTERVAL_S MOCK_LATENCY_P50_MS MOCK_LATENCY_P99_MS MOCK_SEED MOCK_RATE_LIMIT_PER_S MOCK_RATE_BURST MOCK_FAIL_503_P MOCK_ACCEPT_LOST_P" \
+' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE SAMPLE_INTERVAL_S BACKLOG_INTERVAL_S MOCK_LATENCY_P50_MS MOCK_LATENCY_P99_MS MOCK_SEED MOCK_RATE_LIMIT_PER_S MOCK_RATE_BURST MOCK_FAIL_503_P MOCK_ACCEPT_LOST_P" \
   "$(printf '{"run_id":"%s","repetition":%s,"started_at":"%s","git_commit":"%s","git_dirty":%s,"docker":{"version":"%s","ncpu":%s,"mem_bytes":%s,"os":"%s"},"image":"%s","redis_config":{"appendonly":"%s","save":"%s"},"mock_behavior":%s}' \
     "$RUN_ID" "$REP" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git rev-parse HEAD)" "$git_dirty" \
     "$(docker version --format '{{.Server.Version}}')" "$(docker info --format '{{.NCPU}}')" \
@@ -118,7 +120,39 @@ SAMPLE_INTERVAL_S=${SAMPLE_INTERVAL_S:?}
 ) &
 SAMPLER=$!
 disown "$SAMPLER"   # pas de message « Terminated » à l'arrêt
-trap 'kill $SAMPLER 2>/dev/null || true; stop_all' EXIT
+
+# Suivi du retard (D34) : boucle séparée, plus rapide que docker stats.
+# Une ligne par relevé dans backlog.jsonl :
+#   outbox : lignes par statut ; queue : jobs BullMQ par état (C, D) ;
+#   mock   : réceptions et paiements distincts reçus.
+# Une source injoignable (Redis coupé en E04…) donne null, pas d'arrêt.
+(
+  while :; do
+    t=$(python3 -c 'import time; print(f"{time.time():.3f}")')
+    o=$(psql_json "SELECT json_build_object(
+          'pending', count(*) FILTER (WHERE status = 'pending'),
+          'published', count(*) FILTER (WHERE status = 'published'),
+          'sent', count(*) FILTER (WHERE status = 'sent'),
+          'failed', count(*) FILTER (WHERE status = 'failed')) FROM outbox" 2>/dev/null | tr -d '\r')
+    q=null
+    if [[ $DELIVERY_MODE == bullmq || $DELIVERY_MODE == outbox_relay_bullmq ]]; then
+      q=$(docker compose exec -T redis redis-cli EVAL "return cjson.encode({
+            wait = redis.call('LLEN', 'bull:mail:wait'),
+            active = redis.call('LLEN', 'bull:mail:active'),
+            delayed = redis.call('ZCARD', 'bull:mail:delayed'),
+            prioritized = redis.call('ZCARD', 'bull:mail:prioritized')})" 0 2>/dev/null | tr -d '\r')
+      [[ $q == \{* ]] || q=null
+    fi
+    m=$(curl -s --max-time 1 "$MAIL_URL/admin/stats" 2>/dev/null)
+    [[ $o == \{* ]] || o=null
+    [[ $m == \{* ]] || m=null
+    echo "{\"t\":$t,\"outbox\":$o,\"queue\":$q,\"mock\":$m}" >> "$RUN/backlog.jsonl"
+    sleep "$BACKLOG_INTERVAL_S"
+  done
+) &
+BACKLOG=$!
+disown "$BACKLOG"
+trap 'kill $SAMPLER $BACKLOG 2>/dev/null || true; stop_all' EXIT
 
 # ── 4. Panne programmée (arrière-plan) ──────────────────────────────────
 wait_exit() { # wait_exit <service> : attend que le conteneur s'arrête (crash injecté)
@@ -174,7 +208,7 @@ while (( $(date +%s) < deadline )) && (( $(inflight) > 0 )); do sleep 0.5; done
 if (( $(inflight) > 0 )); then event settle_timeout "$(inflight) message(s) encore en cours"
 else event settled; fi
 sleep "$SAMPLE_INTERVAL_S"
-kill $SAMPLER 2>/dev/null || true
+kill $SAMPLER $BACKLOG 2>/dev/null || true
 
 # ── 7. Collecte ─────────────────────────────────────────────────────────
 psql_json "$PG_SNAPSHOT" > "$RUN/pg_after.json"
@@ -217,6 +251,17 @@ node -e '
   for (const [n, p] of Object.entries(per).sort()) {
     out.push(`${n.padEnd(16)} ${avg(p.cpu).toFixed(1).padStart(6)} / ${Math.max(...p.cpu).toFixed(1).padStart(6)}   ${avg(p.mem).toFixed(1).padStart(7)} / ${Math.max(...p.mem).toFixed(1).padStart(7)}`);
   }
+  // Retard = messages pas encore livrés : outbox pending + published (B, D),
+  // ou jobs dans la file (C). En D, les jobs sont déjà comptés par published.
+  const bl = fs.existsSync(`${dir}/backlog.jsonl`)
+    ? fs.readFileSync(`${dir}/backlog.jsonl`, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
+  const mode = process.env.DELIVERY_MODE;
+  const backlogOf = (x) => mode === "bullmq"
+    ? (x.queue ? x.queue.wait + x.queue.active + x.queue.delayed + x.queue.prioritized : null)
+    : (x.outbox ? x.outbox.pending + x.outbox.published : null);
+  const blv = bl.map(backlogOf).filter((v) => v !== null);
+  const bgap = bl.length > 1 ? (bl.at(-1).t - bl[0].t) / (bl.length - 1) : null;
+  out.push(`Retard : max ${blv.length ? Math.max(...blv) : "-"} message(s), ${bl.length} relevés, intervalle réel moyen ${bgap === null ? "-" : bgap.toFixed(1) + " s"} (demandé ${process.env.BACKLOG_INTERVAL_S} s)`);
   fs.writeFileSync(`${dir}/summary.txt`, out.join("\n") + "\n");
   console.log(out.map((l) => "  " + l).join("\n"));
 ' "$RUN"

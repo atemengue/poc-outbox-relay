@@ -50,6 +50,8 @@ interface State {
   randomFailures: number;
   /** Réceptions journalisées dont la réponse a été « perdue » (connexion coupée). */
   lostResponses: number;
+  /** paymentId distincts reçus : livrés au moins une fois (suivi du retard). */
+  paymentIds: Set<string>;
 }
 
 const state: State = {
@@ -59,6 +61,7 @@ const state: State = {
   rateLimited: 0,
   randomFailures: 0,
   lostResponses: 0,
+  paymentIds: new Set(),
 };
 
 /** Comportement de départ (variables MOCK_*), restauré par /admin/reset. */
@@ -99,6 +102,7 @@ function record({ messageId, paymentId, type }: { messageId: string; paymentId: 
     type,
   };
   state.receptions.push(reception);
+  state.paymentIds.add(reception.paymentId);
   return reception;
 }
 
@@ -163,6 +167,18 @@ export function createMockMailServer(initial: Behavior = behaviorFromEnv()): Ser
           });
         case 'POST /admin/chaos':
           return sendJson(res, 200, handleChaos(await readJson(req), now));
+        case 'GET /admin/stats':
+          // Compteurs seuls, sans le journal : interrogé chaque seconde
+          // pendant un run (suivi du retard, backlog.jsonl).
+          return sendJson(res, 200, {
+            count: state.receptions.length,
+            distinctPayments: state.paymentIds.size,
+            rejected: state.rejected,
+            rateLimited: state.rateLimited,
+            randomFailures: state.randomFailures,
+            lostResponses: state.lostResponses,
+            down: isDown(now),
+          });
         case 'GET /admin/behavior':
           return sendJson(res, 200, behavior);
         case 'POST /admin/behavior': {
@@ -187,6 +203,7 @@ export function createMockMailServer(initial: Behavior = behaviorFromEnv()): Ser
           state.rateLimited = 0;
           state.randomFailures = 0;
           state.lostResponses = 0;
+          state.paymentIds = new Set();
           applyBehavior(baseline, now);
           return sendJson(res, 200, { status: 'reset' });
         default:
