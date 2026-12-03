@@ -126,10 +126,14 @@ Autres indicateurs :
 5. **L'API ne limite jamais** : webhook ≤ 8 ms au p95, aucune itération k6 abandonnée.
 6. Avec des paliers de 60 s, le ratio d'un palier tenu est d'environ 1,0, alors que les paliers de 15 s du test donnaient 0,93. D36 est confirmée.
 
-**Décisions ouvertes issues de ce bilan :**
-- **L'équité du parallélisme entre B et D (A9)** : comparer tels que configurés, à parallélisme égal, ou les deux. Elle conditionne la session avec le tiers rapide.
-- **Les marges du critère de capacité** : par exemple, ratio ≥ 0,98 et pente d'environ 0 (56 n'est pas tenu) ou ratio ≥ 0,95 (56 est tenu).
-- **La session avec le tiers rapide** : C et D démarrent plus haut (par exemple à 32 req/s), après le point précédent.
+**Décisions prises après ce bilan (D38 à D40) :**
+- **Équité :** B est mesuré deux fois, tel que conçu (1 worker) et **B×10** (10 workers, `OUTBOX_WORKERS=10`, `outbox@10` dans le script de phase 1).
+- **Marges :** un palier est tenu si ratio ≥ 0,98, pente du retard ≤ 2 % du débit envoyé et résorption ≤ 5 s.
+- **Capacités avec le tiers lent selon D40 :** B = 5 req/s, C = 48 req/s, D = 48 req/s ; B×10 reste à mesurer.
+
+**Reste à faire pour la phase 1 :**
+- B×10 avec le tiers lent ;
+- B, B×10, C et D avec le tiers rapide, en démarrant plus haut pour les configurations parallèles.
 
 ### Phase 2 : E01 à E07
 
@@ -169,7 +173,8 @@ Autres indicateurs :
 
 `POC_CANVAS.md` ne peut être écrit qu'avec :
 
-- [ ] les marges du critère de capacité et les capacités mesurées (phase 1) ;
+- [x] les marges du critère de capacité (D40) ;
+- [ ] les capacités mesurées : tiers lent fait pour B, C et D ; B×10 et le tiers rapide restent à faire ;
 - [ ] les débits d'E01, d'E07 et du pic d'E08 ;
 - [ ] les paramètres du seau à jetons ;
 - [ ] les durées, moments de panne et délais de rattrapage de chaque expérience ;

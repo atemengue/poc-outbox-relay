@@ -16,8 +16,14 @@
 //     retard est nul (null si jamais nul avant la fin du run).
 // Retard = outbox pending + published (B, D) ou jobs dans la file (C).
 //
-// Aucun verdict : les marges du critère de capacité sont choisies au point
-// de décision 1, au vu de ces indicateurs.
+// Verdict (D40) : un palier est tenu si ratio >= 0,98, pente du retard
+// <= 2 % du débit envoyé et résorption <= 5 s. Capacité = plus haut palier
+// tenu.
+const MARGINS = { ratio: 0.98, slopeShare: 0.02, drainS: 5 };
+export const held = (x) =>
+  x.ratio !== null && x.ratio >= MARGINS.ratio &&
+  x.backlogSlope !== null && x.backlogSlope <= MARGINS.slopeShare * x.rate &&
+  x.drainS !== null && x.drainS <= MARGINS.drainS;
 
 import fs from 'node:fs';
 
@@ -115,7 +121,7 @@ const steps = fs.readFileSync(args[0], 'utf8').split('\n').filter(Boolean).map((
 const out = [];
 out.push('# Phase 1 : capacité');
 out.push('');
-out.push('> Calibrage, pas des résultats. **Aucun verdict ici** : les marges du critère de capacité (D34) se choisissent au point de décision 1, au vu de ces indicateurs.');
+out.push(`> Calibrage, pas des résultats. Verdict selon D40 : palier **tenu** si ratio ≥ ${MARGINS.ratio}, pente du retard ≤ ${MARGINS.slopeShare * 100} % du débit envoyé et résorption ≤ ${MARGINS.drainS} s. Capacité = plus haut palier tenu.`);
 out.push('');
 out.push('Indicateurs sur la seconde moitié de la fenêtre de charge. Ratio = débit livré / débit envoyé. Pente : évolution du retard (msg/s, positive = le retard grossit). Résorption : délai entre le dernier paiement créé et le premier relevé sans retard ; « non » = pas résorbé avant la fin du run.');
 if (!Number.isNaN(stopRatio)) out.push(`\nRègle d'arrêt de la montée (heuristique, pas un verdict) : ratio < ${stopRatio}.`);
@@ -129,14 +135,19 @@ for (const s of steps) {
 for (const [k, list] of groups) {
   out.push(`## ${k}`);
   out.push('');
-  out.push('| Débit envoyé (req/s) | Créés | Ratio | Débit livré (msg/s) | Pente retard (msg/s) | Retard max | Résorption (s) | Non livrés à la fin | Bout en bout p50 / p95 (ms) | Webhook p95 (ms) | k6 abandonnées | Relevés |');
-  out.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
+  out.push('| Débit envoyé (req/s) | Tenu (D40) | Créés | Ratio | Débit livré (msg/s) | Pente retard (msg/s) | Retard max | Résorption (s) | Non livrés à la fin | Bout en bout p50 / p95 (ms) | Webhook p95 (ms) | k6 abandonnées | Relevés |');
+  out.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+  let capacity = null;
   for (const s of list.sort((a, b) => a.rate - b.rate)) {
     const x = indicators(s.dir);
     if (x.error) { out.push(`| ${s.rate} | ${x.error} |`); continue; }
     const stop = !Number.isNaN(stopRatio) && x.ratio !== null && x.ratio < stopRatio ? ' (arrêt)' : '';
-    out.push(`| ${s.rate}${stop} | ${x.created} | ${fmt(x.ratio, 2)} | ${fmt(x.deliveredRate, 1)} | ${fmt(x.backlogSlope, 1)} | ${fmt(x.backlogMax)} | ${x.drainS === null ? 'non' : fmt(x.drainS, 1)} | ${x.notDelivered} | ${fmt(x.p50)} / ${fmt(x.p95)} | ${fmt(x.apiP95, 1)} | ${x.dropped} | ${x.samples} |`);
+    const ok = held(x);
+    if (ok) capacity = Math.max(capacity ?? 0, s.rate);
+    out.push(`| ${s.rate}${stop} | ${ok ? 'oui' : '**non**'} | ${x.created} | ${fmt(x.ratio, 2)} | ${fmt(x.deliveredRate, 1)} | ${fmt(x.backlogSlope, 1)} | ${fmt(x.backlogMax)} | ${x.drainS === null ? 'non' : fmt(x.drainS, 1)} | ${x.notDelivered} | ${fmt(x.p50)} / ${fmt(x.p95)} | ${fmt(x.apiP95, 1)} | ${x.dropped} | ${x.samples} |`);
   }
+  out.push('');
+  out.push(`**Capacité (D40) : ${capacity === null ? 'aucun palier tenu' : capacity + ' req/s'}.**`);
   out.push('');
 }
 out.push('## Dossiers');

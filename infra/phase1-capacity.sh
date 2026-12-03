@@ -7,7 +7,7 @@
 #   2. affinage : 3 paliers entre le dernier palier passé L et 2L
 #      (1,25 L, 1,5 L, 1,75 L).
 # STOP_RATIO ne sert qu'à arrêter la montée : ce n'est PAS le critère de
-# capacité. Les marges se choisissent au point de décision 1, au vu du
+# capacité. Le verdict (tenu ou non) suit les marges de D40, dans le
 # rapport.
 #
 # Sans panne, limite de débit du mock désactivée, sans échec aléatoire.
@@ -15,6 +15,7 @@
 # Usage : ./infra/phase1-capacity.sh
 # Variables (toutes facultatives) :
 #   LEVELS="rapide lent"   MODES="outbox bullmq outbox_relay_bullmq"
+#     (« outbox@10 » = B avec 10 workers, D38 et D39)
 #   START_RATE=4  MAX_RATE=1024  STOP_RATIO=0.9
 #   STEP_DURATION=60s (D36)  SETTLE_TIMEOUT_S=120
 #   RATES="5 6 7"  : paliers imposés (pas de montée ni d'affinage), pour
@@ -51,10 +52,11 @@ echo "Phase 1 → $CAMPAIGN  (niveaux : $LEVELS ; configs : $MODES)"
 
 # step <niveau> <config> <débit> : lance un palier, affiche et renvoie le ratio.
 step() {
-  local p50 p99 log dir ratio
+  local p50 p99 log dir ratio mode=${2%@*} workers=1
+  [[ $2 == *@* ]] && workers=${2#*@}
   read -r p50 p99 <<< "$(latency "$1")"
   log="$CAMPAIGN/$1_$2_$3.log"
-  EXPERIMENT=CAP DELIVERY_MODE=$2 RATE=$3 DURATION=$STEP_DURATION SETTLE_TIMEOUT_S=$SETTLE_TIMEOUT_S \
+  EXPERIMENT=CAP DELIVERY_MODE=$mode OUTBOX_WORKERS=$workers RATE=$3 DURATION=$STEP_DURATION SETTLE_TIMEOUT_S=$SETTLE_TIMEOUT_S \
     MOCK_LATENCY_P50_MS=$p50 MOCK_LATENCY_P99_MS=$p99 \
     MOCK_RATE_LIMIT_PER_S=0 MOCK_FAIL_503_P=0 MOCK_ACCEPT_LOST_P=0 \
     ./infra/run.sh 1 > "$log" 2>&1

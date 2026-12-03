@@ -65,6 +65,8 @@ Angle : le livrable 1 opposait Outbox et BullMQ. Le professeur juge ce sujet mal
 
 Un seul code applicatif. **Seul le mécanisme de livraison change** entre les configs (stratégie choisie dans `src/delivery/`). Les faiblesses de A et C sont voulues : ne les corrige pas.
 
+Exception explicite (D38, D39) : B est aussi mesuré en **B×10**, avec 10 workers (`OUTBOX_WORKERS=10`), pour comparer B et D à parallélisme égal. Aucun code ne change.
+
 ## Stack
 
 Node.js + TypeScript (ESM, `strict`). Sur l'hôte, exécuté avec `tsx` (dev, réconciliation). Dans les conteneurs, précompilé en JavaScript (`npm run build` → `dist/`) : la mémoire mesurée ne contient pas le compilateur. PostgreSQL, Redis 7, BullMQ 6, `ioredis`, `pg`, `prom-client`, Docker Compose, k6. Aucun framework HTTP prévu (en ajouter un se discute).
@@ -299,5 +301,4 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Façon de jouer E06 : crash du relay seul (pas de doublon, constat C01) ou avec une rétention courte.
 - Volume, durées de panne, répétitions officielles, hypothèses, critères de complexité.
 - Tiers réaliste : débit et rafale du seau à jetons, expériences où activer les échecs aléatoires (forme tranchée : D28 à D30).
-- Équité du parallélisme B/D (A9, C06) : comparer tels que configurés (1 worker B séquentiel contre `BULL_CONCURRENCY=10`), à parallélisme égal, ou les deux. Conditionne la phase 1 avec le tiers rapide et H6.
 - Recalibrage (déroulé et phase 1 tranchés : D31 à D37) : marges du critère de capacité et fractions de la capacité pour E01, E07 et E08 après la phase 1 ; forme du pic et contenu d'E08.

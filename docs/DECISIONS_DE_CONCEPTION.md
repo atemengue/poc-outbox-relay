@@ -49,6 +49,9 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
 | D35 | Calibrage | Paliers de débit géométriques (×2), puis affinage autour de la rupture |
 | D36 | Calibrage | Paliers de 60 s en phase 1 |
 | D37 | Calibrage | Pas de mesure de capacité pour A ; A est vérifié au débit d'E01 |
+| D38 | Équité | B comparé deux fois : tel que conçu (1 worker) et à parallélisme égal à D |
+| D39 | Équité | Parallélisme égal pour B : 10 workers (`OUTBOX_WORKERS=10`), sans code nouveau |
+| D40 | Calibrage | Marges strictes du critère de capacité : ratio ≥ 0,98, pente ≤ 2 % du débit, résorption ≤ 5 s |
 
 ---
 
@@ -429,6 +432,50 @@ Décisions du 2026-12-02. Toutes les valeurs chiffrées restent **à calibrer**.
   2. Les mêmes paliers que les autres configurations.
 - **Choix.** Option 1. A n'accumule pas de retard : sa « capacité » est celle de l'API qui attend le tiers. Le débit d'E01 est choisi d'après B, puis on vérifie que A le tient (latence du webhook, itérations k6 abandonnées).
 
+
+## Équité et marges (après la phase 1, tiers lent)
+
+Décisions du 2026-12-02, prises au vu du bilan de `CALIBRAGE.md`, phase 1.
+
+### D38 : Équité du parallélisme entre B et D
+
+- **Contexte.** C06 : avec le tiers lent, le rapport de capacité d'environ 10 entre B et D est celui du parallélisme réglé (1 worker B séquentiel contre `BULL_CONCURRENCY=10`). La supposition A9 ne tient pas telle quelle.
+- **Options.**
+  1. Les deux.
+  2. Parallélisme égal seulement.
+  3. Tels que configurés.
+- **Choix.** Option 1. B est mesuré deux fois :
+  - **B** tel que conçu : 1 worker, envoi séquentiel ;
+  - **B×10** : autant d'envois simultanés que D.
+- **Conséquences.**
+  - On sépare ce que BullMQ apporte « par défaut » de ce qu'il apporte au-delà du parallélisme.
+  - H6 doit être reformulée pour préciser la variante de B.
+  - Plus de runs : B compte deux fois dans les expériences concernées (lesquelles : à décider pour la phase 2).
+
+### D39 : Parallélisme égal pour B
+
+- **Options.**
+  1. 10 workers B.
+  2. Envoi du lot en parallèle dans un seul worker.
+- **Choix.** Option 1 : `OUTBOX_WORKERS=10`, soit `docker compose --scale outbox-worker=10`. Aucun code modifié ; `FOR UPDATE SKIP LOCKED` répartit déjà les lignes (C02).
+- **Conséquences.**
+  - Coût réel visible : 10 processus et autant de connexions PostgreSQL (utile pour H7).
+  - Chaque worker envoie toujours son lot message par message : la latence par lot reste d'environ 2 s avec le tiers lent.
+  - « Seul `DELIVERY_MODE` change » devient « seuls `DELIVERY_MODE` et le nombre de workers B changent », de façon explicite et consignée.
+
+### D40 : Marges du critère de capacité
+
+- **Contexte.** Paliers tenus : ratio de 0,99 à 1,01, pente d'environ 0, résorption de moins de 2 s. Palier 56 de C et D : ratio 0,95, pente de +2,7 à +3 msg/s, résorption de 4 à 5 s.
+- **Options.**
+  1. Strict.
+  2. Tolérant (ratio ≥ 0,95, résorption ≤ 10 s).
+  3. Ratio seul ≥ 0,98.
+- **Choix.** Option 1. Un palier est tenu si **toutes** les conditions suivantes sont vraies :
+  - ratio ≥ 0,98 ;
+  - pente du retard ≤ 2 % du débit envoyé ;
+  - résorption ≤ 5 s.
+- **Conséquences.** Capacités avec le tiers lent : B = 5 req/s, C = 48 req/s, D = 48 req/s. Le rapport de phase 1 peut afficher ce verdict.
+
 ---
 
 ## Choix d'implémentation
@@ -464,6 +511,7 @@ Décisions du 2026-12-02. Toutes les valeurs chiffrées restent **à calibrer**.
 | I27 | Les tirages aléatoires (latence, échecs) sont faits à l'arrivée de la requête, avec mulberry32 ; latence log-normale par Box-Muller, σ = ln(p99/p50) / 2,326 | Reproductible avec la graine. Limite : sous concurrence, l'ordre d'arrivée varie, donc l'attribution des tirages aux messages aussi ; la distribution, elle, est identique | `src/mock-mail/behavior.ts` |
 | I28 | Suivi du retard dans `backlog.jsonl`, par une boucle séparée de `docker stats` (`BACKLOG_INTERVAL_S`, défaut 1 s) : lignes outbox par statut, jobs BullMQ par état (C, D), compteurs du mock par `GET /admin/stats` (paiements distincts reçus, sans le journal) ; une source injoignable donne `null`. Retard = `pending` + `published` (B, D) ou jobs dans la file (C) | `docker stats` met environ 3,3 s par relevé (C04), trop lent pour voir la pente du retard sur un palier de 60 s (D34, D36). Coût : trois `exec` par seconde dans la VM Docker, à garder en tête dans la lecture du CPU | `infra/run.sh`, `src/mock-mail/server.ts` |
 | I29 | Phase 1 : paliers sous l'étiquette `EXPERIMENT=CAP`. Montée ×2 depuis `START_RATE=4` ; arrêt au premier palier dont le ratio livré / envoyé passe sous `STOP_RATIO=0.9` ; affinage à 1,25, 1,5 et 1,75 fois le dernier palier passé. **`STOP_RATIO` est une heuristique d'arrêt, provisoire, pas le critère de capacité** | Si le ratio est ≥ 0,9 au palier L et < 0,9 au palier 2L, la capacité est entre environ 0,9 L et 1,8 L : l'affinage couvre cet intervalle. Les indicateurs sont calculés sur la seconde moitié de la fenêtre de charge pour exclure la montée | `infra/phase1-capacity.sh`, `infra/capacity-report.mjs` |
+| I30 | B×N : `OUTBOX_WORKERS=N` dans `run.sh` (`--scale outbox-worker=N`, mode `outbox` seulement, suffixe `xN` dans le nom du run) ; dans les rapports, le CPU et la mémoire d'un service sont la **somme de ses répliques** à chaque instant | Comparer le coût réel de B×10 avec D (H7) ; avant, les répliques étaient moyennées ou listées à part | `infra/run.sh`, `infra/campaign-report.mjs`, `infra/phase1-capacity.sh` |
 
 ## Constats
 

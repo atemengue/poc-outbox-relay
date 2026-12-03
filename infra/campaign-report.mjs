@@ -76,12 +76,17 @@ for (const dir of dirs) {
   const throughput = rxSpan ? rxTimes.length / rxSpan : null;
 
   // Ressources des processus applicatifs (somme des moyennes / des maxima par conteneur).
-  const per = {};
+  // Par service : somme des répliques à chaque instant (B×N a N workers).
+  const byT = {};
   for (const s of stats) {
     const name = s.Name.replace(/^poc-outbox-relay-/, '').replace(/-\d+$/, '');
-    (per[name] ??= { cpu: [], mem: [] });
-    per[name].cpu.push(parseFloat(s.CPUPerc));
-    per[name].mem.push(toMiB(s.MemUsage?.split('/')[0]));
+    const x = ((byT[name] ??= {})[s.t] ??= { cpu: 0, mem: 0 });
+    x.cpu += parseFloat(s.CPUPerc);
+    x.mem += toMiB(s.MemUsage?.split('/')[0]);
+  }
+  const per = {};
+  for (const [name, m] of Object.entries(byT)) {
+    per[name] = { cpu: Object.values(m).map((x) => x.cpu), mem: Object.values(m).map((x) => x.mem) };
   }
   const avg = (xs) => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : 0);
   let appCpu = 0, appMem = 0;
@@ -96,7 +101,7 @@ for (const dir of dirs) {
     dir,
     exp: env.EXPERIMENT,
     mode: env.DELIVERY_MODE,
-    variant: [env.REDIS_FAULT && `redis ${env.REDIS_FAULT}`, env.REDIS_ARGS?.includes('appendonly yes') && 'AOF',
+    variant: [Number(env.OUTBOX_WORKERS ?? 1) > 1 && `${env.OUTBOX_WORKERS} workers`, env.REDIS_FAULT && `redis ${env.REDIS_FAULT}`, env.REDIS_ARGS?.includes('appendonly yes') && 'AOF',
       env.EXPERIMENT === 'E06' && `idem ${env.IDEMPOTENCY}`].filter(Boolean).join(', '),
     rate: Number(env.RATE),
     created: r.created,

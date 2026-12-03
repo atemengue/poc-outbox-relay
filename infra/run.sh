@@ -19,6 +19,7 @@
 #   MOCK_LATENCY_P50_MS, MOCK_LATENCY_P99_MS, MOCK_SEED,
 #   MOCK_RATE_LIMIT_PER_S, MOCK_RATE_BURST, MOCK_FAIL_503_P, MOCK_ACCEPT_LOST_P
 # Suivi du retard : BACKLOG_INTERVAL_S (défaut 1) → backlog.jsonl
+# B×N : OUTBOX_WORKERS=N (défaut 1, mode outbox seulement, D38 et D39)
 # Toutes les valeurs sont des paramètres de run : volumes et durées sont à
 # calibrer, puis à figer dans docs/POC_CANVAS.md avant les runs officiels.
 #
@@ -33,6 +34,12 @@ need EXPERIMENT DELIVERY_MODE RATE DURATION SETTLE_TIMEOUT_S
 REP=${1:-1}
 export DELIVERY_MODE RATE DURATION
 export BACKLOG_INTERVAL_S=${BACKLOG_INTERVAL_S:-1}
+# Nombre de workers B (D38, D39) : 1 = B tel que conçu, 10 = B×10.
+export OUTBOX_WORKERS=${OUTBOX_WORKERS:-1}
+[[ $OUTBOX_WORKERS =~ ^[1-9][0-9]*$ ]] || { echo "OUTBOX_WORKERS : entier >= 1 attendu" >&2; exit 2; }
+if (( OUTBOX_WORKERS > 1 )) && [[ $DELIVERY_MODE != outbox ]]; then
+  echo "OUTBOX_WORKERS > 1 n'a de sens qu'avec DELIVERY_MODE=outbox" >&2; exit 2
+fi
 
 # ── Compatibilité expérience / configuration (CLAUDE.md, « Expériences ») ──
 allowed() {
@@ -53,7 +60,8 @@ case $EXPERIMENT in
   E03|E06) need FAULT_AT_S RESTART_AFTER_S ;;
 esac
 
-RUN_ID="$(date +%Y%m%d-%H%M%S)_${EXPERIMENT}_${DELIVERY_MODE}_r${REP}"
+VARIANT=$DELIVERY_MODE; (( OUTBOX_WORKERS > 1 )) && VARIANT="${DELIVERY_MODE}x${OUTBOX_WORKERS}"
+RUN_ID="$(date +%Y%m%d-%H%M%S)_${EXPERIMENT}_${VARIANT}_r${REP}"
 RUN="results/$RUN_ID"
 mkdir -p "$RUN/logs"
 T0=$(date +%s)
@@ -69,7 +77,8 @@ echo "Run $RUN_ID"
 # ── 1. Démarrage et remise à zéro ───────────────────────────────────────
 # Redis est recréé si REDIS_ARGS change (persistance), puis vidé.
 docker compose up -d --wait postgres redis > /dev/null 2>&1
-COMPOSE_PROFILES=$DELIVERY_MODE docker compose up -d --wait > /dev/null 2>&1
+SCALE=(); [[ $DELIVERY_MODE == outbox ]] && SCALE=(--scale "outbox-worker=$OUTBOX_WORKERS")
+COMPOSE_PROFILES=$DELIVERY_MODE docker compose up -d --wait "${SCALE[@]}" > /dev/null 2>&1
 reset_all
 psql_json "SELECT pg_stat_reset()" > /dev/null
 event start "profil $DELIVERY_MODE"
@@ -80,7 +89,7 @@ node -e '
   const keys = process.argv[1].split(" ");
   const env = Object.fromEntries(keys.map((k) => [k, process.env[k] ?? null]));
   console.log(JSON.stringify({ ...JSON.parse(process.argv[2]), env }, null, 2));
-' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE SAMPLE_INTERVAL_S BACKLOG_INTERVAL_S MOCK_LATENCY_P50_MS MOCK_LATENCY_P99_MS MOCK_SEED MOCK_RATE_LIMIT_PER_S MOCK_RATE_BURST MOCK_FAIL_503_P MOCK_ACCEPT_LOST_P" \
+' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE SAMPLE_INTERVAL_S BACKLOG_INTERVAL_S OUTBOX_WORKERS MOCK_LATENCY_P50_MS MOCK_LATENCY_P99_MS MOCK_SEED MOCK_RATE_LIMIT_PER_S MOCK_RATE_BURST MOCK_FAIL_503_P MOCK_ACCEPT_LOST_P" \
   "$(printf '{"run_id":"%s","repetition":%s,"started_at":"%s","git_commit":"%s","git_dirty":%s,"docker":{"version":"%s","ncpu":%s,"mem_bytes":%s,"os":"%s"},"image":"%s","redis_config":{"appendonly":"%s","save":"%s"},"mock_behavior":%s}' \
     "$RUN_ID" "$REP" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git rev-parse HEAD)" "$git_dirty" \
     "$(docker version --format '{{.Server.Version}}')" "$(docker info --format '{{.NCPU}}')" \
@@ -232,11 +241,16 @@ node -e '
   const stats = fs.readFileSync(`${dir}/stats.jsonl`, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
   const toMiB = (s) => { const m = /([\d.]+)\s*([KMG]i?B|B)/.exec(s); if (!m) return 0;
     const f = { B: 1 / 2 ** 20, KiB: 1 / 1024, KB: 1 / 1024, MiB: 1, MB: 1, GiB: 1024, GB: 1024 }[m[2]] ?? 1; return Number(m[1]) * f; };
-  const per = {};
+  // Par service : somme des répliques à chaque instant (B×N a N workers).
+  const byT = {};
   for (const s of stats) {
-    const name = s.Name.replace(/^poc-outbox-relay-/, "").replace(/-1$/, "");
-    const p = (per[name] ??= { cpu: [], mem: [] });
-    p.cpu.push(parseFloat(s.CPUPerc)); p.mem.push(toMiB(s.MemUsage.split("/")[0]));
+    const name = s.Name.replace(/^poc-outbox-relay-/, "").replace(/-\d+$/, "");
+    const k = (byT[name] ??= {}); const x = (k[s.t] ??= { cpu: 0, mem: 0 });
+    x.cpu += parseFloat(s.CPUPerc); x.mem += toMiB(s.MemUsage.split("/")[0]);
+  }
+  const per = {};
+  for (const [name, m] of Object.entries(byT)) {
+    per[name] = { cpu: Object.values(m).map((x) => x.cpu), mem: Object.values(m).map((x) => x.mem) };
   }
   const avg = (xs) => xs.reduce((x, y) => x + y, 0) / xs.length;
   const out = [];
