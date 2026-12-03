@@ -1,6 +1,6 @@
 # Calibrage
 
-> **Statut : processus décidé (D31 à D33), en cours.** Une seule campagne a tourné, avec un mock instantané. Rien ici n'est un résultat : le calibrage sert à **fixer les paramètres et les seuils** des runs officiels, qui seront figés dans `docs/POC_CANVAS.md`.
+> **Statut : processus décidé (D31 à D37), en cours.** Une seule campagne a tourné, avec un mock instantané. Rien ici n'est un résultat : le calibrage sert à **fixer les paramètres et les seuils** des runs officiels, qui seront figés dans `docs/POC_CANVAS.md`.
 
 ## 1. À quoi sert le calibrage
 
@@ -57,11 +57,11 @@ Sources et limites : `SCENARIO_MOTIVATION.md`, section 5.
 
 | Élément | Valeur |
 |---|---|
-| Configurations | B, C, D. A est à décider : sa capacité dépend de l'API, qui attend le tiers |
+| Configurations | B, C, D. A n'est pas mesuré ; on le vérifie au débit d'E01 (D37) |
 | Latence | rapide et lent |
 | Limite de débit du mock | **désactivée**, sinon on mesure le mock et non la configuration |
 | Échecs aléatoires | désactivés |
-| Charge | paliers de débit croissants, sans panne (paliers et durée à choisir) |
+| Charge | paliers géométriques (×2) jusqu'à la rupture, puis 2 ou 3 paliers intermédiaires (D35) ; 60 s par palier (D36) ; sans panne |
 | Répétitions | 1 par palier ; 3 autour du point de rupture si l'écart est faible |
 
 **Ce qu'on mesure par palier :**
@@ -71,12 +71,12 @@ Sources et limites : `SCENARIO_MOTIVATION.md`, section 5.
 - latence de bout en bout ;
 - ressources.
 
-**Définition de la capacité : à décider.** Proposition : un palier est soutenu si :
+**Définition de la capacité (D34).** Un palier est soutenu si :
 - le débit livré atteint le débit envoyé, à une marge près ;
-- **et** le retard reste borné pendant le run ;
+- **et** le retard ne croît pas sur la seconde moitié du palier ;
 - **et** il est résorbé peu après la fin de la charge.
 
-La capacité est le plus haut palier soutenu. Les marges sont à calibrer.
+La capacité est le plus haut palier soutenu. Les marges ne sont pas fixées d'avance : le rapport affiche les trois indicateurs par palier, et on les choisit au point de décision 1, au vu des mesures.
 
 **Attendu, à vérifier et non à supposer.** Avec un worker B séquentiel, la capacité de B est de l'ordre de 1 / latence moyenne, soit quelques dizaines de msg/s au niveau rapide et quelques msg/s au niveau lent. Celle de D est de l'ordre de `BULL_CONCURRENCY` / latence moyenne.
 
@@ -85,7 +85,8 @@ La capacité est le plus haut palier soutenu. Les marges sont à calibrer.
 - les débits d'E07 et le pic d'E08 : au-dessus de la capacité de B ;
 - les paramètres du seau à jetons, par rapport aux capacités mesurées ;
 - le niveau de latence des expériences qui n'en testent qu'un ;
-- la réévaluation de E01 pour A.
+- les marges du critère de capacité ;
+- la vérification que A tient le débit d'E01.
 
 ### Phase 2 : E01 à E07
 
@@ -125,7 +126,7 @@ La capacité est le plus haut palier soutenu. Les marges sont à calibrer.
 
 `POC_CANVAS.md` ne peut être écrit qu'avec :
 
-- [ ] la définition de la capacité et les capacités mesurées (phase 1) ;
+- [ ] les marges du critère de capacité et les capacités mesurées (phase 1) ;
 - [ ] les débits d'E01, d'E07 et du pic d'E08 ;
 - [ ] les paramètres du seau à jetons ;
 - [ ] les durées, moments de panne et délais de rattrapage de chaque expérience ;
@@ -139,8 +140,8 @@ La capacité est le plus haut palier soutenu. Les marges sont à calibrer.
 | Besoin | État |
 |---|---|
 | Tiers réaliste (latence, seau, échecs) | fait : `src/mock-mail/behavior.ts`, variables `MOCK_*` |
-| Script de la phase 1 (paliers de débit) | à écrire |
+| Script de la phase 1 (paliers géométriques, puis affinage) | à écrire |
 | Suivi du retard **pendant** le run (lignes `pending`, jobs en attente) | à écrire : `run.sh` ne relève l'outbox qu'à la fin |
-| Calcul de la capacité dans le rapport de campagne | à écrire, après la définition |
+| Indicateurs de capacité par palier dans le rapport (D34) | à écrire |
 | Charge en rampe pour E08 (`ramping-arrival-rate`) | à écrire |
 | Dégradation du tiers en cours de run pour E08 | possible par `POST /admin/behavior` ; à brancher dans `run.sh` |

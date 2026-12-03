@@ -297,4 +297,4 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Façon de jouer E06 : crash du relay seul (pas de doublon, constat C01) ou avec une rétention courte.
 - Volume, durées de panne, répétitions officielles, hypothèses, critères de complexité.
 - Tiers réaliste : débit et rafale du seau à jetons, expériences où activer les échecs aléatoires (forme tranchée : D28 à D30).
-- Recalibrage (déroulé tranché : D31 à D33) : fractions de la capacité pour E01, E07 et E08 après la phase 1 ; forme du pic et contenu d'E08.
+- Recalibrage (déroulé et phase 1 tranchés : D31 à D37) : marges du critère de capacité et fractions de la capacité pour E01, E07 et E08 après la phase 1 ; forme du pic et contenu d'E08.

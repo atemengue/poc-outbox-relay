@@ -45,6 +45,10 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
 | D31 | Calibrage | Recalibrage par phases : capacité, puis E01 à E07, puis E08 |
 | D32 | Calibrage | Débits de charge déduits de la capacité mesurée |
 | D33 | Calibrage | 3 répétitions sur un sous-ensemble (E01, E02, E07), 1 ailleurs |
+| D34 | Calibrage | Capacité : critère composé (débit livré, retard borné, retard résorbé) |
+| D35 | Calibrage | Paliers de débit géométriques (×2), puis affinage autour de la rupture |
+| D36 | Calibrage | Paliers de 60 s en phase 1 |
+| D37 | Calibrage | Pas de mesure de capacité pour A ; A est vérifié au débit d'E01 |
 
 ---
 
@@ -383,6 +387,47 @@ Décisions du 2026-12-02. Toutes les valeurs chiffrées restent **à calibrer**.
   2. 1 partout.
   3. 3 partout.
 - **Choix.** 3 répétitions sur E01, E02 et E07, 1 ailleurs. Elles servent à estimer la variance, donc à fixer les marges de réfutation et le nombre de répétitions officielles.
+
+### D34 : Définition de la capacité (phase 1)
+
+- **Options.**
+  1. Critère composé.
+  2. Débit livré seul.
+  3. Latence p95 sous un seuil.
+- **Choix.** Option 1. Un palier est **soutenu** si les trois conditions tiennent :
+  - le débit livré atteint le débit envoyé, à une marge près ;
+  - le retard (messages en attente) ne croît pas sur la seconde moitié du palier ;
+  - le retard est résorbé peu après la fin de la charge.
+  
+  La **capacité** est le plus haut palier soutenu.
+- **Conséquences.**
+  - Il faut suivre le retard **pendant** le run, pas seulement à la fin.
+  - Les marges ne sont pas fixées d'avance : le rapport de phase 1 affiche les trois indicateurs par palier, et les marges sont choisies au point de décision 1, au vu des mesures. Elles sont ensuite consignées.
+  - Le seuil de latence (option 3) est écarté, car B et D ont déjà environ 500 ms de polling.
+
+### D35 : Paliers de débit (phase 1)
+
+- **Options.**
+  1. Paliers géométriques, puis affinage.
+  2. Une liste fixe commune.
+  3. Des paliers centrés sur l'estimation théorique.
+- **Choix.** Option 1 : des paliers ×2 jusqu'à la rupture, puis 2 ou 3 paliers intermédiaires autour du point de rupture, pour chaque configuration et chaque niveau de latence.
+- **Conséquences.** On ne suppose pas la capacité, on la mesure. Le premier palier et l'affinage sont fixés dans le script de phase 1.
+
+### D36 : Durée d'un palier (phase 1)
+
+- **Options.**
+  1. 30 s.
+  2. 60 s.
+  3. 120 s.
+- **Choix.** 60 s, soit environ 18 relevés à l'intervalle réel d'environ 3,3 s (C04). La phase 1 dure environ 1 h 30.
+
+### D37 : Config A en phase 1
+
+- **Options.**
+  1. Pas de mesure de capacité ; vérification au débit d'E01.
+  2. Les mêmes paliers que les autres configurations.
+- **Choix.** Option 1. A n'accumule pas de retard : sa « capacité » est celle de l'API qui attend le tiers. Le débit d'E01 est choisi d'après B, puis on vérifie que A le tient (latence du webhook, itérations k6 abandonnées).
 
 ---
 
