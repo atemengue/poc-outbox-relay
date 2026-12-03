@@ -722,6 +722,32 @@ Choix de l'étudiant, tirés du scénario (D64), pas des mesures :
 
 Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; doublons ≤ 1 % ou ≤ 5 % ; VPS de 1 Go, ou pas de budget absolu.
 
+### D68 : H3 reformulée, limite du « au moins une fois »
+
+- **Options.** Limite du « au moins une fois » ; deux volets (avec un volet rejeu non testé) ; constat descriptif plutôt qu'hypothèse.
+- **Choix.** H3 : en D, un crash du relay ne produit pas de doublon ; les doublons viennent des réponses perdues, au plus un par réponse perdue, et l'idempotence ne les réduit pas. Déclarée « reformulée après le calibrage » (C09, C11) : dans l'ADR, c'est un constat confirmé, pas une prédiction.
+
+### D69 : H6 en deux volets
+
+- **Options.** Les deux variantes de B ; B×10 seulement ; B tel que conçu seulement.
+- **Choix.** H6a : D tient un débit plus élevé que B tel que conçu. H6b : à parallélisme égal, D ne fait pas mieux que B×10. Verdict selon D63, aux deux niveaux de latence. Reformulée après le calibrage (C06, C07).
+
+### D70 : Grille de complexité comptable
+
+- **Options.** Critères comptables sans pondération ; score pondéré ; échelle qualitative.
+- **Choix.** Six critères comptés pour B et D (`HYPOTHESES_ASSUMPTIONS.md`, section 5) ; H8 confirmée si D dépasse B sur au moins 4 critères sur 6. Pas de poids : ils seraient arbitraires.
+
+### D71 : Disjoncteur et contraintes de schéma hors POC
+
+- **Options.** Les deux hors POC ; contraintes de schéma maintenant ; les deux maintenant.
+- **Choix.** Les deux hors POC. L'ADR les cite comme améliorations, avec le jitter du backoff, la clé d'idempotence côté tiers et le limiteur côté émetteur. Aucun code ne change avant la campagne.
+
+### D72 : Cohérence entre H1 et H2
+
+- **Contexte.** H1 (« B et D ne perdent rien, quelle que soit la panne ») contredisait H2, qui prédit des pertes de D en E04 sans persistance ; le calibrage en a vu une.
+- **Options.** H1 exclut E04 sans AOF ; H1 inclut la condition AOF ; H1 gardée telle quelle.
+- **Choix.** H1 exclut D en E04 sans persistance, qui relève de H2. L'ADR rappelle que l'invariant de D dépend de la persistance de Redis.
+
 ---
 
 ## Choix d'implémentation

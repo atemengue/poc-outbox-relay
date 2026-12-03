@@ -55,7 +55,7 @@ Les tactiques suivent le catalogue des tactiques de disponibilité de Bass, Clem
 
 | Tactique | État | Remarque |
 |---|---|---|
-| **Disjoncteur (circuit breaker)** | absent | Pendant une panne du tiers, les workers continuent de l'appeler : 286 refus 503 en 10 s lors d'un run de calibrage E02. Ce serait une amélioration naturelle. **Décision ouverte** : l'ajouter à B et D, ou le citer comme amélioration hors POC |
+| **Disjoncteur (circuit breaker)** | absent | Pendant une panne du tiers, les workers continuent de l'appeler : 286 refus 503 en 10 s lors d'un run de calibrage E02. Ce serait une amélioration naturelle. Cité comme amélioration hors POC (D71) |
 | **Redémarrage automatique** | désactivé exprès (`restart: "no"`) | Pour que les crashs restent visibles. En production, on ajouterait `restart: unless-stopped` |
 | **Redondance** (active ou passive) | absente | Hors contexte : un seul VPS (A1) |
 | **Cloisonnement (bulkhead)**, limitation de débit | absents | Pertinent pour E07 et E08 : face aux 429 du tiers, un limiteur côté émetteur (BullMQ en propose un) éviterait des refus. Non prévu |

@@ -299,8 +299,5 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 
 - Valeurs du relay (intervalle, lot) et de la rétention (`BULL_KEEP_JOBS`) : le principe est tranché.
 - Valeurs de la politique de retry (le principe est tranché : voir `docs/DECISIONS_DE_CONCEPTION.md`, D05).
-- Contraintes de schéma pour les invariants L4 et L7 (`UNIQUE (aggregate_id, type)`, `CHECK` sur `status`) : voir `docs/INVARIANTS.md`, section 4.
-- Disjoncteur (circuit breaker) sur l'appel au tiers : l'ajouter à B et D, ou le citer comme amélioration hors POC (`docs/TACTIQUES_RESILIENCE.md`, section 3).
-- Volume, durées de panne, répétitions officielles, hypothèses, critères de complexité.
-- Tiers réaliste : échecs aléatoires dans E08 ou non (phase 3 ; aucun en phase 2, D47, sauf la variante d'E06 « réponse perdue », D54).
-- Recalibrage : phase 1 faite et point de décision 1 tranché (D31 à D44). Restent la phase 2 (E01 à E07), la forme du pic et le contenu d'E08 (phase 3).
+- Gel du protocole en cours (D55 à D71) : périmètre E01 à E07, 3 répétitions, graine variable, marges D63, seuils métier D67, H3 et H6 reformulées, grille de complexité D70 ; disjoncteur et contraintes de schéma hors POC (D71). Restent la session 3 (E07), puis l'écriture de `POC_CANVAS.md`.
+- Branche suivante : E08 (journée de lancement, H9) et l'idempotence (variantes `jobId`, rejeu manuel, clé côté tiers, E04 renforcé).
