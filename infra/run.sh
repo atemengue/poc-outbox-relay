@@ -6,7 +6,7 @@
 #   FAULT_AT_S=15 DOWN_S=20 SETTLE_TIMEOUT_S=120 ./infra/run.sh [répétition]
 #
 # Variables obligatoires :
-#   EXPERIMENT        E01 … E07
+#   EXPERIMENT        E01 … E07, ou CAP (palier de capacité, sans panne)
 #   DELIVERY_MODE     fire_and_forget | outbox | bullmq | outbox_relay_bullmq
 #   RATE, DURATION    charge k6 (VUS facultatif, défaut RATE)
 #   SETTLE_TIMEOUT_S  attente max du rattrapage après la charge
@@ -41,6 +41,7 @@ allowed() {
     E04) echo "bullmq outbox_relay_bullmq" ;;
     E05|E06) echo "outbox_relay_bullmq" ;;
     E07) echo "outbox bullmq outbox_relay_bullmq" ;;
+    CAP) echo "outbox bullmq outbox_relay_bullmq" ;;   # palier de capacité, phase 1 (D34 à D37)
     *) echo "" ;;
   esac
 }

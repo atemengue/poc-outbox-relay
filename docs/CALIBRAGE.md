@@ -140,8 +140,8 @@ La capacité est le plus haut palier soutenu. Les marges ne sont pas fixées d'a
 | Besoin | État |
 |---|---|
 | Tiers réaliste (latence, seau, échecs) | fait : `src/mock-mail/behavior.ts`, variables `MOCK_*` |
-| Script de la phase 1 (paliers géométriques, puis affinage) | à écrire |
+| Script de la phase 1 (paliers géométriques, puis affinage) | fait : `infra/phase1-capacity.sh` (I29) |
 | Suivi du retard **pendant** le run (lignes `pending`, jobs en attente) | fait : `backlog.jsonl` (I28), intervalle réel d'environ 1,2 à 1,3 s pour 1 s demandée |
-| Indicateurs de capacité par palier dans le rapport (D34) | à écrire |
+| Indicateurs de capacité par palier dans le rapport (D34) | fait : `infra/capacity-report.mjs` (ratio, débit livré, pente du retard, résorption) |
 | Charge en rampe pour E08 (`ramping-arrival-rate`) | à écrire |
 | Dégradation du tiers en cours de run pour E08 | possible par `POST /admin/behavior` ; à brancher dans `run.sh` |

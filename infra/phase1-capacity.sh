@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Recalibrage, PHASE 1 : capacité (docs/CALIBRAGE.md, D34 à D37).
+#
+# Pour chaque niveau de latence du tiers et chaque configuration (B, C, D) :
+#   1. paliers géométriques (×2) à partir de START_RATE, jusqu'au premier
+#      palier dont le ratio livré / envoyé passe sous STOP_RATIO ;
+#   2. affinage : 3 paliers entre le dernier palier passé L et 2L
+#      (1,25 L, 1,5 L, 1,75 L).
+# STOP_RATIO ne sert qu'à arrêter la montée : ce n'est PAS le critère de
+# capacité. Les marges se choisissent au point de décision 1, au vu du
+# rapport.
+#
+# Sans panne, limite de débit du mock désactivée, sans échec aléatoire.
+#
+# Usage : ./infra/phase1-capacity.sh
+# Variables (toutes facultatives) :
+#   LEVELS="rapide lent"   MODES="outbox bullmq outbox_relay_bullmq"
+#   START_RATE=4  MAX_RATE=1024  STOP_RATIO=0.9
+#   STEP_DURATION=60s (D36)  SETTLE_TIMEOUT_S=120
+#   RATES="5 6 7"  : paliers imposés (pas de montée ni d'affinage), pour
+#                    rejouer ou répéter des paliers précis.
+# Produit : results/phase1_<date>/steps.tsv et report.md
+#
+# ATTENTION : chaque palier vide les tables et Redis.
+
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+LEVELS=${LEVELS:-"rapide lent"}
+MODES=${MODES:-"outbox bullmq outbox_relay_bullmq"}
+START_RATE=${START_RATE:-4}
+MAX_RATE=${MAX_RATE:-1024}
+STOP_RATIO=${STOP_RATIO:-0.9}
+STEP_DURATION=${STEP_DURATION:-60s}
+SETTLE_TIMEOUT_S=${SETTLE_TIMEOUT_S:-120}
+RATES=${RATES:-}
+
+# Niveaux de latence (D28) : p50 et p99 en ms.
+latency() {
+  case $1 in
+    rapide) echo "15 100" ;;
+    lent) echo "170 450" ;;
+    *) echo "niveau inconnu : $1" >&2; exit 2 ;;
+  esac
+}
+
+CAMPAIGN="results/phase1_$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$CAMPAIGN"
+: > "$CAMPAIGN/steps.tsv"
+echo "Phase 1 → $CAMPAIGN  (niveaux : $LEVELS ; configs : $MODES)"
+
+# step <niveau> <config> <débit> : lance un palier, affiche et renvoie le ratio.
+step() {
+  local p50 p99 log dir ratio
+  read -r p50 p99 <<< "$(latency "$1")"
+  log="$CAMPAIGN/$1_$2_$3.log"
+  EXPERIMENT=CAP DELIVERY_MODE=$2 RATE=$3 DURATION=$STEP_DURATION SETTLE_TIMEOUT_S=$SETTLE_TIMEOUT_S \
+    MOCK_LATENCY_P50_MS=$p50 MOCK_LATENCY_P99_MS=$p99 \
+    MOCK_RATE_LIMIT_PER_S=0 MOCK_FAIL_503_P=0 MOCK_ACCEPT_LOST_P=0 \
+    ./infra/run.sh 1 > "$log" 2>&1
+  dir=$(grep -o 'results/[^ ]*' "$log" | tail -1)
+  if [[ -z $dir || ! -f $dir/reconcile.json ]]; then
+    echo "   $1 $2 $3 req/s : ÉCHEC du run (voir $log)" >&2
+    echo "NaN"; return
+  fi
+  printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$dir" >> "$CAMPAIGN/steps.tsv"
+  ratio=$(node infra/capacity-report.mjs --ratio "$dir")
+  echo "   $1 $2 $3 req/s : ratio $ratio" >&2
+  echo "$ratio"
+}
+
+below() { awk -v r="$1" -v s="$STOP_RATIO" 'BEGIN { exit !(r == "NaN" || r + 0 < s + 0) }'; }
+
+for level in $LEVELS; do
+  for mode in $MODES; do
+    echo "── $level / $mode"
+    if [[ -n $RATES ]]; then
+      for rate in $RATES; do step "$level" "$mode" "$rate" > /dev/null; done
+      continue
+    fi
+    rate=$START_RATE; last_ok=""; rupture=""
+    while (( rate <= MAX_RATE )); do
+      if below "$(step "$level" "$mode" "$rate")"; then rupture=$rate; break; fi
+      last_ok=$rate; rate=$(( rate * 2 ))
+    done
+    if [[ -z $rupture ]]; then
+      echo "   pas de rupture jusqu'à $MAX_RATE req/s"
+    elif [[ -z $last_ok ]]; then
+      echo "   rupture dès le premier palier ($START_RATE req/s) : baisser START_RATE"
+    else
+      for f in 1.25 1.5 1.75; do
+        step "$level" "$mode" "$(awk -v l="$last_ok" -v f="$f" 'BEGIN { printf "%d", l * f + 0.5 }')" > /dev/null
+      done
+    fi
+  done
+done
+
+node infra/capacity-report.mjs "$CAMPAIGN/steps.tsv" "$STOP_RATIO" > "$CAMPAIGN/report.md"
+echo "Rapport : $CAMPAIGN/report.md"

@@ -85,6 +85,7 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
 - `infra/run.sh [répétition]` : un run d'expérience. Les variables sont décrites en tête du script. Exemple :
   `EXPERIMENT=E02 DELIVERY_MODE=outbox RATE=10 DURATION=30s FAULT_AT_S=5 DOWN_S=10 SETTLE_TIMEOUT_S=120 ./infra/run.sh`
   Il produit `results/<date>_<E>_<config>_r<n>/` : `context.json`, `events.jsonl`, `stats.jsonl`, `redis.jsonl`, `backlog.jsonl` (retard pendant le run), `pg_before/after.json`, `receptions.json`, `outbox.csv`, `payments.csv`, `reconcile.json`, `k6-summary.json`, `logs/` et `summary.txt`. **Vide les tables et Redis.**
+- `./infra/phase1-capacity.sh` : recalibrage, phase 1 (capacité de B, C et D aux deux niveaux de latence, `docs/CALIBRAGE.md`). Variables en tête du script. Environ 2 h. Produit `results/phase1_<date>/report.md`. **Vide les tables et Redis.**
 - `./infra/check-step1.sh` : vérifie la stack (healthy, limites, schéma, config Redis, ports hôtes). Sortie non nulle en cas d'échec.
 - `docker compose --profile tools up -d` : ajoute Adminer (http://localhost:8080, serveur `postgres`, `poc`/`poc`/`poc`). Hors mesures : l'arrêter pendant les runs (`docker compose stop adminer`).
 
