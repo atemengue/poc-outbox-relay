@@ -1,8 +1,8 @@
 // Indicateurs de capacité d'un palier (D34) et rapport de la phase 1.
 //
 // Usage :
-//   node infra/capacity-report.mjs --ratio <dossier-de-run>   → affiche le ratio seul
-//   node infra/capacity-report.mjs <steps.tsv> [STOP_RATIO]    → rapport Markdown
+//   node infra/capacity-report.mjs --held <dossier-de-run>  → « oui|non <ratio> » (verdict D40)
+//   node infra/capacity-report.mjs <steps.tsv>               → rapport Markdown
 //
 // steps.tsv : une ligne par palier, « niveau<TAB>config<TAB>débit<TAB>dossier ».
 //
@@ -102,17 +102,17 @@ export function indicators(dir) {
 }
 
 const args = process.argv.slice(2);
-if (args[0] === '--ratio') {
+if (args[0] === '--held') {
   const x = indicators(args[1]);
-  console.log(x.ratio === null || x.ratio === undefined ? 'NaN' : x.ratio.toFixed(3));
+  const ratio = x.ratio === null || x.ratio === undefined ? 'NaN' : x.ratio.toFixed(3);
+  console.log(`${!x.error && held(x) ? 'oui' : 'non'} ${ratio}`);
   process.exit(0);
 }
 if (!args[0]) {
-  console.error('usage : node infra/capacity-report.mjs --ratio <dossier> | <steps.tsv> [STOP_RATIO]');
+  console.error('usage : node infra/capacity-report.mjs --held <dossier> | <steps.tsv>');
   process.exit(2);
 }
 
-const stopRatio = Number(args[1] ?? 'NaN');
 const steps = fs.readFileSync(args[0], 'utf8').split('\n').filter(Boolean).map((l) => {
   const [level, mode, rate, dir] = l.split('\t');
   return { level, mode, rate: Number(rate), dir };
@@ -124,7 +124,6 @@ out.push('');
 out.push(`> Calibrage, pas des résultats. Verdict selon D40 : palier **tenu** si ratio ≥ ${MARGINS.ratio}, pente du retard ≤ ${MARGINS.slopeShare * 100} % du débit envoyé et résorption ≤ ${MARGINS.drainS} s. Capacité = plus haut palier tenu.`);
 out.push('');
 out.push('Indicateurs sur la seconde moitié de la fenêtre de charge. Ratio = débit livré / débit envoyé. Pente : évolution du retard (msg/s, positive = le retard grossit). Résorption : délai entre le dernier paiement créé et le premier relevé sans retard ; « non » = pas résorbé avant la fin du run.');
-if (!Number.isNaN(stopRatio)) out.push(`\nRègle d'arrêt de la montée (heuristique, pas un verdict) : ratio < ${stopRatio}.`);
 out.push('');
 
 const groups = new Map();
@@ -141,10 +140,9 @@ for (const [k, list] of groups) {
   for (const s of list.sort((a, b) => a.rate - b.rate)) {
     const x = indicators(s.dir);
     if (x.error) { out.push(`| ${s.rate} | ${x.error} |`); continue; }
-    const stop = !Number.isNaN(stopRatio) && x.ratio !== null && x.ratio < stopRatio ? ' (arrêt)' : '';
     const ok = held(x);
     if (ok) capacity = Math.max(capacity ?? 0, s.rate);
-    out.push(`| ${s.rate}${stop} | ${ok ? 'oui' : '**non**'} | ${x.created} | ${fmt(x.ratio, 2)} | ${fmt(x.deliveredRate, 1)} | ${fmt(x.backlogSlope, 1)} | ${fmt(x.backlogMax)} | ${x.drainS === null ? 'non' : fmt(x.drainS, 1)} | ${x.notDelivered} | ${fmt(x.p50)} / ${fmt(x.p95)} | ${fmt(x.apiP95, 1)} | ${x.dropped} | ${x.samples} |`);
+    out.push(`| ${s.rate} | ${ok ? 'oui' : '**non**'} | ${x.created} | ${fmt(x.ratio, 2)} | ${fmt(x.deliveredRate, 1)} | ${fmt(x.backlogSlope, 1)} | ${fmt(x.backlogMax)} | ${x.drainS === null ? 'non' : fmt(x.drainS, 1)} | ${x.notDelivered} | ${fmt(x.p50)} / ${fmt(x.p95)} | ${fmt(x.apiP95, 1)} | ${x.dropped} | ${x.samples} |`);
   }
   out.push('');
   out.push(`**Capacité (D40) : ${capacity === null ? 'aucun palier tenu' : capacity + ' req/s'}.**`);

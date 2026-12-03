@@ -131,9 +131,78 @@ Autres indicateurs :
 - **Marges :** un palier est tenu si ratio ≥ 0,98, pente du retard ≤ 2 % du débit envoyé et résorption ≤ 5 s.
 - **Capacités avec le tiers lent selon D40 :** B = 5 req/s, C = 48 req/s, D = 48 req/s ; B×10 reste à mesurer.
 
-**Reste à faire pour la phase 1 :**
-- B×10 avec le tiers lent ;
-- B, B×10, C et D avec le tiers rapide, en démarrant plus haut pour les configurations parallèles.
+### Phase 1, tiers lent : B×10 (2026-12-02)
+
+6 paliers à partir de 16 req/s, aucune perte. Rapport : `results/phase1_20261202-211543/report.md`.
+
+| Débit envoyé (req/s) | Tenu (D40) | Ratio | Bout en bout p50 / p95 (ms) |
+|---|---|---|---|
+| 16 | oui | 0,99 | 328 / 776 |
+| 32 | oui | 1,00 | 652 / 1 705 |
+| 40 | oui | 1,00 | 895 / 1 969 |
+| 48 | oui | 1,00 | 1 132 / 2 133 |
+| 56 | non | 0,95 | 2 851 / 4 546 |
+| 64 | non | 0,83 | 7 103 / 12 655 |
+
+Comparaison avec le tiers lent :
+
+| | B | B×10 | C | D |
+|---|---|---|---|---|
+| Capacité (D40) | 5 | **48** | 48 | 48 |
+| Bout en bout p50 à 16 req/s | – | 328 ms | 177 ms | 449 ms |
+| Bout en bout p50 à 48 req/s | – | 1 132 ms | 181 ms | 583 ms |
+| CPU moyen des workers à 48 req/s | – | 17,1 % (10 workers) | 11,3 % | 11,1 % (worker + relay) |
+| Mémoire moyenne des workers à 48 req/s | – | ≈ 249 Mio | ≈ 78 Mio, plus Redis ≈ 13 | ≈ 124 Mio, plus Redis ≈ 13 |
+| CPU PostgreSQL à 48 req/s | – | 6,8 % | 3,9 % | 7,9 % |
+
+**Constats (C07).**
+1. **À parallélisme égal, la capacité est la même** pour B×10, C et D. L'avantage de débit de D sur B vient du parallélisme réglé (C06 confirmé).
+2. **La latence s'inverse avec la charge.** À faible charge, B×10 est plus rapide que D, qui attend deux pollings (relay puis worker). Près de la capacité, B×10 est environ deux fois plus lent, car chaque worker envoie son lot de 10 message par message.
+3. **B×10 coûte plus de mémoire et de CPU applicatif que D** (10 processus Node). À parallélisme égal, H7 pourrait s'inverser sur ces indicateurs. PostgreSQL reste plus chargé en D. À suivre en phase 2.
+
+### Phase 1, tiers rapide (2026-12-02)
+
+B à partir de 4 req/s, B×10, C et D à partir de 32 req/s. Aucune perte. Rapports : `results/phase1_20261202-221608/` (B), `results/phase1_20261202-222638/` (B×10), `results/phase1_20261202-223704/` (C et D), `results/phase1_20261202-230222/` (C rejoué à 320, 384 et 448).
+
+| Débit envoyé (req/s) | B | B×10 | C | D |
+|---|---|---|---|---|
+| 4 à 16 | tenu | – | – | – |
+| 32 | tenu (1,00) | tenu (0,99) | tenu (0,99) | tenu (0,99) |
+| 40 | **non** (0,979) | – | – | – |
+| 48 | non (0,88) | – | – | – |
+| 64 | non (0,67) | tenu (0,99) | tenu (0,99) | tenu (0,99) |
+| 128 | – | tenu | tenu | tenu |
+| 256 | – | tenu | tenu | tenu |
+| 320 | – | tenu | tenu | tenu |
+| 384 | – | tenu | tenu | tenu |
+| 448 | – | tenu (1,00) | tenu (0,99) | tenu (1,01) |
+| 512 | – | **non** (0,90) | **non** (0,91) | **non** (0,89) |
+
+| | B | B×10 | C | D |
+|---|---|---|---|---|
+| Capacité (D40) | **32** | **448** | **448** | **448** |
+| Plafond du débit livré | ≈ 42 msg/s | ≈ 459 msg/s | ≈ 465 msg/s | ≈ 457 msg/s |
+| Bout en bout p50 sous la capacité | 326 à 456 ms | 128 à 199 ms | 16 à 34 ms | 280 à 471 ms |
+| Au palier 448 : retard max, p50 | – | 295, 286 ms | 43, 34 ms | **795, 1 410 ms** |
+| Webhook p95 | ≤ 5 ms | ≤ 4 ms | ≤ 5 ms | ≤ 5 ms |
+
+**Constats.**
+1. Le plafond commun d'environ 460 msg/s pour B×10, C et D, et d'environ 42 pour B, confirme C06 avec le tiers rapide : la capacité est d'environ (envois simultanés) / (latence moyenne du tiers).
+2. **Latence sans saturation :** C est le plus rapide (pas de polling), puis B×10, puis D (deux pollings), puis B (polling et lot séquentiel).
+3. **Près du plafond, D se dégrade avant C.** À 448 req/s, D est tenu au sens de D40, mais son retard maximal monte à 795 et sa latence p50 à 1,4 s, alors que C reste à 43 et 34 ms. Un palier tenu n'a pas forcément une latence stable.
+4. **L'API n'est jamais le goulot**, même à 1 024 req/s : webhook ≤ 5 ms, aucune itération k6 abandonnée.
+5. **Deux incidents d'outillage, corrigés :**
+   - le premier essai de C et D a échoué au démarrage (tableau vide sous `set -u` avec le bash de macOS, I30) ;
+   - le seuil d'arrêt séparé (ratio < 0,9) a laissé passer le palier 512 de C (0,906, non tenu) et envoyé l'affinage au-dessus de la capacité. C a été rejoué à 320, 384 et 448 req/s, et la règle d'arrêt est maintenant le verdict D40 (I31).
+
+### Phase 1 : capacités retenues (D40)
+
+| Capacité (req/s) | B | B×10 | C | D |
+|---|---|---|---|---|
+| Tiers lent (p50 170 ms) | 5 | 48 | 48 | 48 |
+| Tiers rapide (p50 15 ms) | 32 | 448 | 448 | 448 |
+
+Une seule répétition par palier. Les paliers limites (B à 40 req/s avec le tiers rapide, ratio 0,979 ; D à 448 req/s) pourraient basculer d'une répétition à l'autre.
 
 ### Phase 2 : E01 à E07
 
@@ -174,7 +243,7 @@ Autres indicateurs :
 `POC_CANVAS.md` ne peut être écrit qu'avec :
 
 - [x] les marges du critère de capacité (D40) ;
-- [ ] les capacités mesurées : tiers lent fait pour B, C et D ; B×10 et le tiers rapide restent à faire ;
+- [x] les capacités mesurées (phase 1 terminée) : tiers lent B 5, B×10 48, C 48, D 48 ; tiers rapide B 32, B×10 448, C 448, D 448 ;
 - [ ] les débits d'E01, d'E07 et du pic d'E08 ;
 - [ ] les paramètres du seau à jetons ;
 - [ ] les durées, moments de panne et délais de rattrapage de chaque expérience ;
@@ -188,7 +257,7 @@ Autres indicateurs :
 | Besoin | État |
 |---|---|
 | Tiers réaliste (latence, seau, échecs) | fait : `src/mock-mail/behavior.ts`, variables `MOCK_*` |
-| Script de la phase 1 (paliers géométriques, puis affinage) | fait : `infra/phase1-capacity.sh` (I29) |
+| Script de la phase 1 (paliers géométriques, puis affinage) | fait : `infra/phase1-capacity.sh` (I29, règle d'arrêt I31) |
 | Suivi du retard **pendant** le run (lignes `pending`, jobs en attente) | fait : `backlog.jsonl` (I28), intervalle réel d'environ 1,2 à 1,3 s pour 1 s demandée |
 | Indicateurs de capacité par palier dans le rapport (D34) | fait : `infra/capacity-report.mjs` (ratio, débit livré, pente du retard, résorption) |
 | Charge en rampe pour E08 (`ramping-arrival-rate`) | à écrire |

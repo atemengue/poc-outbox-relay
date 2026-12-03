@@ -78,7 +78,7 @@ echo "Run $RUN_ID"
 # Redis est recréé si REDIS_ARGS change (persistance), puis vidé.
 docker compose up -d --wait postgres redis > /dev/null 2>&1
 SCALE=(); [[ $DELIVERY_MODE == outbox ]] && SCALE=(--scale "outbox-worker=$OUTBOX_WORKERS")
-COMPOSE_PROFILES=$DELIVERY_MODE docker compose up -d --wait "${SCALE[@]}" > /dev/null 2>&1
+COMPOSE_PROFILES=$DELIVERY_MODE docker compose up -d --wait ${SCALE[@]+"${SCALE[@]}"} > /dev/null 2>&1
 reset_all
 psql_json "SELECT pg_stat_reset()" > /dev/null
 event start "profil $DELIVERY_MODE"

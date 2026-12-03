@@ -3,12 +3,12 @@
 #
 # Pour chaque niveau de latence du tiers et chaque configuration (B, C, D) :
 #   1. paliers géométriques (×2) à partir de START_RATE, jusqu'au premier
-#      palier dont le ratio livré / envoyé passe sous STOP_RATIO ;
-#   2. affinage : 3 paliers entre le dernier palier passé L et 2L
-#      (1,25 L, 1,5 L, 1,75 L).
-# STOP_RATIO ne sert qu'à arrêter la montée : ce n'est PAS le critère de
-# capacité. Le verdict (tenu ou non) suit les marges de D40, dans le
-# rapport.
+#      palier NON TENU au sens de D40 (ratio, pente, résorption) ;
+#   2. affinage : 3 paliers entre le dernier palier tenu L et 2L
+#      (1,25 L, 1,5 L, 1,75 L), là où se trouve la capacité.
+# La règle d'arrêt est le critère de capacité lui-même (I31) : un ancien
+# seuil séparé (ratio < 0,9) laissait passer un palier non tenu et
+# envoyait l'affinage au-dessus de la capacité.
 #
 # Sans panne, limite de débit du mock désactivée, sans échec aléatoire.
 #
@@ -16,7 +16,7 @@
 # Variables (toutes facultatives) :
 #   LEVELS="rapide lent"   MODES="outbox bullmq outbox_relay_bullmq"
 #     (« outbox@10 » = B avec 10 workers, D38 et D39)
-#   START_RATE=4  MAX_RATE=1024  STOP_RATIO=0.9
+#   START_RATE=4  MAX_RATE=1024
 #   STEP_DURATION=60s (D36)  SETTLE_TIMEOUT_S=120
 #   RATES="5 6 7"  : paliers imposés (pas de montée ni d'affinage), pour
 #                    rejouer ou répéter des paliers précis.
@@ -31,7 +31,6 @@ LEVELS=${LEVELS:-"rapide lent"}
 MODES=${MODES:-"outbox bullmq outbox_relay_bullmq"}
 START_RATE=${START_RATE:-4}
 MAX_RATE=${MAX_RATE:-1024}
-STOP_RATIO=${STOP_RATIO:-0.9}
 STEP_DURATION=${STEP_DURATION:-60s}
 SETTLE_TIMEOUT_S=${SETTLE_TIMEOUT_S:-120}
 RATES=${RATES:-}
@@ -50,7 +49,8 @@ mkdir -p "$CAMPAIGN"
 : > "$CAMPAIGN/steps.tsv"
 echo "Phase 1 → $CAMPAIGN  (niveaux : $LEVELS ; configs : $MODES)"
 
-# step <niveau> <config> <débit> : lance un palier, affiche et renvoie le ratio.
+# step <niveau> <config> <débit> : lance un palier, affiche le verdict D40,
+# renvoie « oui », « non » ou « échec ».
 step() {
   local p50 p99 log dir ratio mode=${2%@*} workers=1
   [[ $2 == *@* ]] && workers=${2#*@}
@@ -63,15 +63,13 @@ step() {
   dir=$(grep -o 'results/[^ ]*' "$log" | tail -1)
   if [[ -z $dir || ! -f $dir/reconcile.json ]]; then
     echo "   $1 $2 $3 req/s : ÉCHEC du run (voir $log)" >&2
-    echo "NaN"; return
+    echo "échec"; return
   fi
   printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$dir" >> "$CAMPAIGN/steps.tsv"
-  ratio=$(node infra/capacity-report.mjs --ratio "$dir")
-  echo "   $1 $2 $3 req/s : ratio $ratio" >&2
-  echo "$ratio"
+  read -r verdict ratio <<< "$(node infra/capacity-report.mjs --held "$dir")"
+  echo "   $1 $2 $3 req/s : ratio $ratio, tenu (D40) : $verdict" >&2
+  echo "$verdict"
 }
-
-below() { awk -v r="$1" -v s="$STOP_RATIO" 'BEGIN { exit !(r == "NaN" || r + 0 < s + 0) }'; }
 
 for level in $LEVELS; do
   for mode in $MODES; do
@@ -82,13 +80,13 @@ for level in $LEVELS; do
     fi
     rate=$START_RATE; last_ok=""; rupture=""
     while (( rate <= MAX_RATE )); do
-      if below "$(step "$level" "$mode" "$rate")"; then rupture=$rate; break; fi
+      if [[ $(step "$level" "$mode" "$rate") != oui ]]; then rupture=$rate; break; fi
       last_ok=$rate; rate=$(( rate * 2 ))
     done
     if [[ -z $rupture ]]; then
       echo "   pas de rupture jusqu'à $MAX_RATE req/s"
     elif [[ -z $last_ok ]]; then
-      echo "   rupture dès le premier palier ($START_RATE req/s) : baisser START_RATE"
+      echo "   premier palier ($START_RATE req/s) non tenu ou en échec : voir le log, ou baisser START_RATE"
     else
       for f in 1.25 1.5 1.75; do
         step "$level" "$mode" "$(awk -v l="$last_ok" -v f="$f" 'BEGIN { printf "%d", l * f + 0.5 }')" > /dev/null
@@ -97,5 +95,5 @@ for level in $LEVELS; do
   done
 done
 
-node infra/capacity-report.mjs "$CAMPAIGN/steps.tsv" "$STOP_RATIO" > "$CAMPAIGN/report.md"
+node infra/capacity-report.mjs "$CAMPAIGN/steps.tsv" > "$CAMPAIGN/report.md"
 echo "Rapport : $CAMPAIGN/report.md"
