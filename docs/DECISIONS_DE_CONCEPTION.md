@@ -63,6 +63,7 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
 | D49 | Phase 2 | Attente de résorption plafonnée à 180 s ; au-delà, « non livrés à la fin » |
 | D50 | Phase 2 | E07 : 3 répétitions à 50 %, 1 seule à 125 % |
 | D51 | Phase 2 | Trois sessions : E01 et E02 ; E03 à E06 ; E07 |
+| D52 | E04 | E04 joué à 24 req/s (au lieu du débit nominal), pour avoir des jobs dans Redis au moment du kill |
 
 ---
 
@@ -605,6 +606,17 @@ Décisions du 2026-12-02.
   3. E07 (32 runs).
   
   On regarde les résultats entre deux sessions.
+
+### D52 : Débit d'E04
+
+- **Contexte.** I32 jouait E02 à E06 au débit nominal (2,5 req/s, tiers lent). À ce débit, il n'y a en moyenne qu'environ un job dans Redis : E04 risquait de ne pas tester H2 (C05).
+- **Options.**
+  1. Garder 2,5 req/s et constater.
+  2. Jouer E04 à 24 req/s (débit d'E07 à 50 %).
+- **Choix.** Option 2 : environ 5 jobs en cours en permanence, donc des pertes mesurables sans AOF si H2 est juste.
+- **Conséquences.**
+  - E04 s'écarte de « charge nominale » ; son scénario le précise (`TACTIQUES_RESILIENCE.md`).
+  - 24 req/s est exactement la limite du seau du tiers lent (D43) : quelques 429 sont possibles. Ils sont retentés comme les 503 et apparaissent dans la colonne « Refus 429 ».
 
 ---
 

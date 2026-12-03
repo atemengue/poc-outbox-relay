@@ -111,7 +111,7 @@ Chaque expérience est un scénario de disponibilité (ou de performance pour E0
 | Source | Infrastructure : Redis |
 | Stimulus | Indisponible pendant `DOWN_S` secondes (`REDIS_FAULT=stop\|kill`), sans persistance ou avec AOF (D24) |
 | Artefact | La file BullMQ |
-| Environnement | Charge nominale, **avec des jobs en attente dans Redis** au moment de la panne (sinon le scénario ne teste rien, voir C05) |
+| Environnement | Charge plus élevée que la charge nominale (24 req/s avec le tiers lent, D52), pour avoir **des jobs en attente dans Redis** au moment de la panne (sinon le scénario ne teste rien, voir C05) |
 | Réponse | C : pertes attendues (faiblesse voulue). D : les lignes `pending` attendent le retour de Redis ; les jobs `published` perdus ne sont pas repris (D17) |
 | Mesure | Pertes selon la persistance (H2) ; temps de rattrapage |
 | Tactiques mises à l'épreuve | Rollback (relay), checkpoint (AOF) |

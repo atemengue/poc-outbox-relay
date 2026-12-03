@@ -81,7 +81,7 @@ Critères possibles, à choisir et à pondérer **avant** les mesures :
 - [ ] Faire une campagne de calibrage, puis fixer les seuils « à calibrer ».
 - [ ] Fixer les paramètres des expériences : débit, durée, moment et durée des pannes, nombre de répétitions.
 - [ ] Définir la grille de complexité et sa pondération.
-- [ ] Décider comment jouer E04 pour tester H2 (jobs en attente au moment du kill, voir C05).
+- [x] Décider comment jouer E04 pour tester H2 : à 24 req/s avec le tiers lent (D52).
 - [x] Décider comment jouer E06 : les deux variantes (D45).
 - [ ] Reporter la version figée dans `docs/POC_CANVAS.md`.
 

@@ -5,7 +5,8 @@
 #   niveaux de latence (D28)   lent : p50 170 / p99 450 ms, seau 24/s
 #                              rapide : p50 15 / p99 100 ms, seau 224/s (D43)
 #   E01 (D41)                  2,5 req/s (lent), 16 req/s (rapide), 2 niveaux
-#   E02 à E06 (D44)            tiers lent, au débit nominal d'E01 (2,5 req/s)
+#   E02 à E06 (D44)            tiers lent, au débit nominal d'E01 (2,5 req/s),
+#                              sauf E04 à 24 req/s (D52)
 #   E07 (D42)                  24 et 60 req/s (lent), 224 et 560 req/s (rapide)
 #   B×10 (D46)                 dans E01, E02 et E07
 #   E06 (D45)                  rétention normale et BULL_KEEP_JOBS=0, idempotence on/off
@@ -63,8 +64,8 @@ case $SESSION in
       add 1 "EXPERIMENT=E03 $(cfg $c) RATE=$NOMINAL_LENT $LENT FAULT_AT_S=20 RESTART_AFTER_S=3"
     done
     for c in C D; do
-      add 1 "EXPERIMENT=E04 $(cfg $c) RATE=$NOMINAL_LENT $LENT FAULT_AT_S=20 DOWN_S=5 REDIS_FAULT=kill"
-      add 1 "EXPERIMENT=E04 $(cfg $c) RATE=$NOMINAL_LENT $LENT FAULT_AT_S=20 DOWN_S=5 REDIS_FAULT=kill REDIS_ARGS=--appendonly_yes"
+      add 1 "EXPERIMENT=E04 $(cfg $c) RATE=24 $LENT FAULT_AT_S=20 DOWN_S=5 REDIS_FAULT=kill"
+      add 1 "EXPERIMENT=E04 $(cfg $c) RATE=24 $LENT FAULT_AT_S=20 DOWN_S=5 REDIS_FAULT=kill REDIS_ARGS=--appendonly_yes"
     done
     add 1 "EXPERIMENT=E05 $(cfg D) RATE=$NOMINAL_LENT $LENT FAULT_AT_S=20 DOWN_S=10"
     for keep in 1000 0; do

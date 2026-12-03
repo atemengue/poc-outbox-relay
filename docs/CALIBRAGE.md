@@ -231,6 +231,40 @@ Une seule répétition par palier. Les paliers limites (B à 40 req/s avec le ti
 - le nombre de répétitions officielles ;
 - les durées de charge, les moments et durées de panne, et `SETTLE_TIMEOUT_S`.
 
+### Phase 2, session 1 : E01 et E02 (2026-12-03)
+
+45 runs, aucun échec, 3 répétitions chacun. Rapport : `results/phase2_s1_20261202-232301/report.md`. Calibrage, pas des résultats.
+
+**E01, charge nominale : aucune perte ni doublon sur les 30 runs.**
+
+| Bout en bout p50 | A | B | B×10 | C | D |
+|---|---|---|---|---|---|
+| Tiers lent (2,5 req/s) | 190 ms | ≈ 900 ms | ≈ 245 ms | 190 ms | ≈ 465 ms |
+| Tiers rapide (16 req/s) | 20 ms | ≈ 420 ms | ≈ 125 ms | 22 ms | ≈ 290 ms |
+
+| Mémoire applicative max | A | B | B×10 | C | D |
+|---|---|---|---|---|---|
+| Tiers lent | 44 Mio | 67 Mio | ≈ 270 Mio | 86 Mio | 122 Mio |
+| Tiers rapide | 66 Mio | 92 Mio | ≈ 290 Mio | 109 Mio | 150 Mio |
+
+WAL par message : A et C environ 0,25 à 0,4 Kio ; B et B×10 environ 1,3 à 1,6 Kio ; D environ 2,0 Kio.
+
+**E02, panne du tiers de 10 s (tiers lent, 2,5 req/s).**
+
+| | A | B | B×10 | C | D |
+|---|---|---|---|---|---|
+| Perdus (r1, r2, r3) | 25, 25, 25 | 0 | 0 | 0 | 0 |
+| Refus 503 | 25 | ≈ 79 | 71 | ≈ 71 | ≈ 74 |
+| Rattrapage | – | 10,0 s | 7,8 s | 7,7 s | 8,2 s |
+| Bout en bout p95 | 354 ms | 17,4 s | 7,5 s | 7,5 s | 15,3 s |
+
+**Constats.**
+1. **Variance très faible** entre répétitions : moins de 3 % sur la latence et le rattrapage, pertes identiques ; environ 10 à 20 % sur le CPU ; le WAL par message est plus bruité (par exemple 1,2 à 2,0 Kio pour B×10), car il y a peu de messages par run. À utiliser au point de décision 2 pour les marges et le nombre de répétitions.
+2. **H1 dans le bon sens** : A perd exactement les paiements arrivés pendant la panne (2,5 × 10 = 25) ; B, B×10, C et D ne perdent rien.
+3. **H4 dans le bon sens, mais par le parallélisme** : D rattrape en 8,2 s contre 10,0 s pour B, et B×10 fait comme C (7,7 à 7,8 s), comme en C06.
+4. **Écart non expliqué** : le p95 de bout en bout de D en E02 (15,3 s) est le double de celui de C et B×10 (7,5 s), proche de celui de B. À analyser (répartition des délais) avant toute interprétation.
+5. **Disjoncteur** : environ 71 à 79 appels inutiles au tiers pendant 10 s de panne, pour toutes les configurations qui réessaient.
+
 ### Phase 3 : E08, journée de lancement
 
 **But.** Mettre au point l'expérience composite (D26) : un pic de paiements, un tiers qui ralentit puis limite le débit.
