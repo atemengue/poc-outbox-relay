@@ -8,6 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - Démarche détaillée (définition de « terminé », décisions, protocole de run) : `docs/METHODOLOGIE.md`.
 - Tactiques de résilience et scénarios d'attributs de qualité E01 à E07 : `docs/TACTIQUES_RESILIENCE.md`.
+- Calibrage (bilan de la première campagne, recalibrage en trois phases, ce qu'il faut livrer au gel) : `docs/CALIBRAGE.md`.
 - Scénario de motivation (« journée de lancement » : accès au cours, pic, tiers lent qui limite le débit) : `docs/SCENARIO_MOTIVATION.md`.
 - Hypothèses, suppositions et mesures de succès (brouillon, à figer dans `POC_CANVAS.md`) : `docs/HYPOTHESES_ASSUMPTIONS.md`.
 - Invariants à préserver (dont l'invariant non négociable : aucun paiement commité ne perd son courriel sans trace) : `docs/INVARIANTS.md`.
@@ -23,7 +24,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Étapes 1 à 6 faites (les 4 configurations existent). Étape 7 en cours : conteneurs, script de run, pannes E02 à E06 et collecte faits ; reste l'éventuel `prom-client` :
 - `docker-compose.yml` (PostgreSQL 16, Redis 7 en `noeviction`, limites CPU/mémoire, healthchecks) et `migrations/001_init.sql`.
-- `src/config.ts` (validation, arrêt avec message clair), `src/db.ts` (pool + `withTransaction`), `src/http.ts` (helpers `node:http`), `src/mock-mail/server.ts`.
+- `src/config.ts` (validation, arrêt avec message clair), `src/db.ts` (pool + `withTransaction`), `src/http.ts` (helpers `node:http`), `src/mock-mail/server.ts` (tiers réaliste : `src/mock-mail/behavior.ts`, latence, seau à jetons, échecs aléatoires).
 - `src/main.ts` : tous les rôles sont branchés (`mock-mail`, `api`, `reconcile`, `outbox-worker`, `bull-worker`, `relay`).
 - Config A : `src/api/server.ts`, `src/domain/payment.ts`, `src/delivery/fire-and-forget.ts`, `src/mail/client.ts`, `src/analysis/reconcile.ts`.
 - Config B : `src/delivery/outbox.ts` (`insertOutbox`, réutilisé en D), `src/worker/outbox-worker.ts`, `src/worker/retry.ts` (politique commune B/C/D), `migrations/002_outbox_next_attempt.sql`.
@@ -218,6 +219,8 @@ curl -X POST localhost:4000/send -H 'content-type: application/json' \
 curl localhost:4000/admin/receptions                            # {count, rejected, down, receptions[]}
 curl -X POST localhost:4000/admin/chaos -d '{"downForS":60}'   # panne du tiers (0 = fin de panne)
 curl -X POST localhost:4000/admin/reset
+curl localhost:4000/admin/behavior                              # réglages du tiers réaliste (MOCK_*)
+curl -X POST localhost:4000/admin/behavior -d '{"latencyP50Ms":170,"latencyP99Ms":450}'   # à chaud, champs partiels
 k6 run -e RATE=50 -e DURATION=60s load/webhook.js              # valeurs d'exemple
 ```
 
@@ -250,7 +253,7 @@ Par run : messages créés, livrés, perdus, dupliqués ; délai de bout en bout
 | E07 | Charge élevée | B, C, D |
 | E08 | Journée de lancement : pic + tiers lent qui limite le débit (composite, D26) | à confirmer |
 
-Toutes les expériences tournent avec un tiers réaliste (D27) : latence log-normale à 2 niveaux (D28), limite de débit par seau à jetons, 429 traité comme un échec (D29), échecs aléatoires à 0 par défaut (D30). **Pas encore implémenté dans le mock**, valeurs à calibrer.
+Toutes les expériences tournent avec un tiers réaliste (D27) : latence log-normale à 2 niveaux (D28), limite de débit par seau à jetons, 429 traité comme un échec (D29), échecs aléatoires à 0 par défaut (D30). Réglé par les variables `MOCK_*` (voir `.env.example`, tout à 0 = mock instantané) ou à chaud par `POST /admin/behavior`. Niveaux de latence retenus : rapide p50 15 / p99 100 ms, lent p50 170 / p99 450 ms (bornes de la plage publiée). Débit du seau : à calibrer.
 
 Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille de complexité à écrire dans `docs/POC_CANVAS.md` **avant le premier run officiel**.
 
@@ -293,5 +296,5 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Disjoncteur (circuit breaker) sur l'appel au tiers : l'ajouter à B et D, ou le citer comme amélioration hors POC (`docs/TACTIQUES_RESILIENCE.md`, section 3).
 - Façon de jouer E06 : crash du relay seul (pas de doublon, constat C01) ou avec une rétention courte.
 - Volume, durées de panne, répétitions officielles, hypothèses, critères de complexité.
-- Tiers réaliste : valeurs des deux niveaux de latence, débit et rafale du seau à jetons, expériences où activer les échecs aléatoires (forme tranchée : D28 à D30).
+- Tiers réaliste : débit et rafale du seau à jetons, expériences où activer les échecs aléatoires (forme tranchée : D28 à D30).
 - Recalibrage (déroulé tranché : D31 à D33) : fractions de la capacité pour E01, E07 et E08 après la phase 1 ; forme du pic et contenu d'E08.

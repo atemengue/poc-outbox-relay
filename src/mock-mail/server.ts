@@ -5,12 +5,29 @@
 //   En panne (après POST /admin/chaos) : 503 immédiat, rien n'est journalisé
 //   comme reçu.
 //
+// Tiers réaliste (D27 à D30, voir behavior.ts), dans cet ordre :
+//   1. panne en cours            → 503 immédiat
+//   2. seau à jetons vide        → 429 immédiat
+//   3. latence log-normale
+//   4. 503 isolé (probabilité)   → rien n'est journalisé
+//   5. réception journalisée
+//   6. réponse perdue (probabilité) : la connexion est coupée sans réponse ;
+//      l'appelant voit une erreur réseau et retentera → doublon attendu.
+//
 // Le mock ne déduplique PAS : chaque requête acceptée est une réception,
 // doublons compris. La réconciliation compte par paymentId.
 // Le journal est en mémoire : un redémarrage du mock le vide.
 
 import { createServer, type Server } from 'node:http';
 import { HttpError, isObject, isUuid, readJson, sendJson } from '../http.js';
+import {
+  type Behavior,
+  behaviorFromEnv,
+  makeRng,
+  mergeBehavior,
+  sampleLatencyMs,
+  TokenBucket,
+} from './behavior.js';
 
 export interface Reception {
   /** Ordre d'arrivée, 1, 2, 3… */
@@ -27,21 +44,51 @@ interface State {
   rejected: number;
   /** Fin de la panne en cours (epoch ms), 0 si aucune. */
   downUntil: number;
+  /** Requêtes refusées en 429 par le seau à jetons. */
+  rateLimited: number;
+  /** 503 isolés tirés au hasard (hors panne). */
+  randomFailures: number;
+  /** Réceptions journalisées dont la réponse a été « perdue » (connexion coupée). */
+  lostResponses: number;
 }
 
-const state: State = { receptions: [], rejected: 0, downUntil: 0 };
+const state: State = {
+  receptions: [],
+  rejected: 0,
+  downUntil: 0,
+  rateLimited: 0,
+  randomFailures: 0,
+  lostResponses: 0,
+};
+
+/** Comportement de départ (variables MOCK_*), restauré par /admin/reset. */
+let baseline: Behavior;
+let behavior: Behavior;
+let rng: () => number;
+let bucket: TokenBucket;
+
+function applyBehavior(b: Behavior, now: number): void {
+  behavior = b;
+  rng = makeRng(b.seed);
+  bucket = new TokenBucket(b.rateLimitPerS, b.rateBurst, now);
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function isDown(now: number): boolean {
   return now < state.downUntil;
 }
 
-async function handleSend(body: unknown): Promise<Reception> {
+function validateSend(body: unknown): { messageId: string; paymentId: string; type: string } {
   if (!isObject(body)) throw new HttpError(400, 'body JSON objet attendu');
   const { messageId, paymentId, type } = body;
   if (!isUuid(messageId)) throw new HttpError(400, 'messageId : UUID attendu');
   if (!isUuid(paymentId)) throw new HttpError(400, 'paymentId : UUID attendu');
   if (typeof type !== 'string' || type === '') throw new HttpError(400, 'type : chaîne attendue');
+  return { messageId, paymentId, type };
+}
 
+function record({ messageId, paymentId, type }: { messageId: string; paymentId: string; type: string }): Reception {
   const reception: Reception = {
     seq: state.receptions.length + 1,
     receivedAt: new Date().toISOString(),
@@ -65,7 +112,9 @@ function handleChaos(body: unknown, now: number): { downUntil: string | null } {
   return { downUntil: state.downUntil === 0 ? null : new Date(state.downUntil).toISOString() };
 }
 
-export function createMockMailServer(): Server {
+export function createMockMailServer(initial: Behavior = behaviorFromEnv()): Server {
+  baseline = initial;
+  applyBehavior(initial, Date.now());
   return createServer((req, res) => {
     const route = `${req.method} ${(req.url ?? '/').split('?')[0]}`;
     const now = Date.now();
@@ -73,12 +122,31 @@ export function createMockMailServer(): Server {
     (async () => {
       switch (route) {
         case 'POST /send': {
-          const body = await readJson(req);
+          const msg = validateSend(await readJson(req));
           if (isDown(now)) {
             state.rejected++;
             return sendJson(res, 503, { status: 'unavailable' });
           }
-          await handleSend(body);
+          if (!bucket.take(Date.now())) {
+            state.rateLimited++;
+            return sendJson(res, 429, { status: 'rate_limited' });
+          }
+          // Tirages faits avant l'attente : l'ordre des tirages suit l'ordre
+          // d'arrivée des requêtes, pas celui de leur fin.
+          const latency = sampleLatencyMs(behavior, rng);
+          const fail = behavior.fail503P > 0 && rng() < behavior.fail503P;
+          const lose = behavior.acceptLostP > 0 && rng() < behavior.acceptLostP;
+          if (latency > 0) await sleep(latency);
+          if (fail) {
+            state.randomFailures++;
+            return sendJson(res, 503, { status: 'unavailable' });
+          }
+          record(msg);
+          if (lose) {
+            state.lostResponses++;
+            res.destroy();
+            return;
+          }
           return sendJson(res, 202, { status: 'accepted' });
         }
         case 'GET /health':
@@ -87,15 +155,39 @@ export function createMockMailServer(): Server {
           return sendJson(res, 200, {
             count: state.receptions.length,
             rejected: state.rejected,
+            rateLimited: state.rateLimited,
+            randomFailures: state.randomFailures,
+            lostResponses: state.lostResponses,
             down: isDown(now),
             receptions: state.receptions,
           });
         case 'POST /admin/chaos':
           return sendJson(res, 200, handleChaos(await readJson(req), now));
+        case 'GET /admin/behavior':
+          return sendJson(res, 200, behavior);
+        case 'POST /admin/behavior': {
+          const patch = await readJson(req);
+          if (!isObject(patch)) throw new HttpError(400, 'body JSON objet attendu');
+          let next: Behavior;
+          try {
+            next = mergeBehavior(behavior, patch);
+          } catch (err) {
+            throw new HttpError(400, err instanceof Error ? err.message : String(err));
+          }
+          applyBehavior(next, now);
+          console.log('[mock-mail] comportement modifié', JSON.stringify(behavior));
+          return sendJson(res, 200, behavior);
+        }
         case 'POST /admin/reset':
+          // Remet aussi le comportement de départ, la graine et le seau :
+          // deux runs successifs voient la même séquence aléatoire.
           state.receptions = [];
           state.rejected = 0;
           state.downUntil = 0;
+          state.rateLimited = 0;
+          state.randomFailures = 0;
+          state.lostResponses = 0;
+          applyBehavior(baseline, now);
           return sendJson(res, 200, { status: 'reset' });
         default:
           return sendJson(res, 404, { error: `route inconnue : ${route}` });
@@ -110,9 +202,16 @@ export function createMockMailServer(): Server {
 }
 
 export async function startMockMail(port: number): Promise<void> {
-  const server = createMockMailServer();
+  let initial: Behavior;
+  try {
+    initial = behaviorFromEnv();
+  } catch (err) {
+    console.error(`[config] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+  const server = createMockMailServer(initial);
   await new Promise<void>((resolve) => server.listen(port, resolve));
-  console.log(`[mock-mail] écoute sur :${port}`);
+  console.log(`[mock-mail] écoute sur :${port}, comportement ${JSON.stringify(initial)}`);
 
   const stop = () => server.close(() => process.exit(0));
   process.once('SIGINT', stop);

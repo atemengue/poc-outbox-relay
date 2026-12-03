@@ -15,6 +15,9 @@
 #   E03, E06          FAULT_AT_S (armement), RESTART_AFTER_S (redémarrage après le crash)
 #   E04               REDIS_FAULT=stop|kill ; REDIS_ARGS pour la persistance
 #   E06               IDEMPOTENCY=on|off, BULL_KEEP_JOBS (rétention)
+# Tiers réaliste (toutes expériences, D27 à D30 ; 0 ou absent = désactivé) :
+#   MOCK_LATENCY_P50_MS, MOCK_LATENCY_P99_MS, MOCK_SEED,
+#   MOCK_RATE_LIMIT_PER_S, MOCK_RATE_BURST, MOCK_FAIL_503_P, MOCK_ACCEPT_LOST_P
 # Toutes les valeurs sont des paramètres de run : volumes et durées sont à
 # calibrer, puis à figer dans docs/POC_CANVAS.md avant les runs officiels.
 #
@@ -74,14 +77,15 @@ node -e '
   const keys = process.argv[1].split(" ");
   const env = Object.fromEntries(keys.map((k) => [k, process.env[k] ?? null]));
   console.log(JSON.stringify({ ...JSON.parse(process.argv[2]), env }, null, 2));
-' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE SAMPLE_INTERVAL_S" \
-  "$(printf '{"run_id":"%s","repetition":%s,"started_at":"%s","git_commit":"%s","git_dirty":%s,"docker":{"version":"%s","ncpu":%s,"mem_bytes":%s,"os":"%s"},"image":"%s","redis_config":{"appendonly":"%s","save":"%s"}}' \
+' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE SAMPLE_INTERVAL_S MOCK_LATENCY_P50_MS MOCK_LATENCY_P99_MS MOCK_SEED MOCK_RATE_LIMIT_PER_S MOCK_RATE_BURST MOCK_FAIL_503_P MOCK_ACCEPT_LOST_P" \
+  "$(printf '{"run_id":"%s","repetition":%s,"started_at":"%s","git_commit":"%s","git_dirty":%s,"docker":{"version":"%s","ncpu":%s,"mem_bytes":%s,"os":"%s"},"image":"%s","redis_config":{"appendonly":"%s","save":"%s"},"mock_behavior":%s}' \
     "$RUN_ID" "$REP" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git rev-parse HEAD)" "$git_dirty" \
     "$(docker version --format '{{.Server.Version}}')" "$(docker info --format '{{.NCPU}}')" \
     "$(docker info --format '{{.MemTotal}}')" "$(docker info --format '{{.OperatingSystem}}')" \
     "$(docker image inspect -f '{{.Id}}' poc-outbox-relay-app)" \
     "$(docker compose exec -T redis redis-cli CONFIG GET appendonly | tail -1)" \
-    "$(docker compose exec -T redis redis-cli CONFIG GET save | tail -1)")" > "$RUN/context.json"
+    "$(docker compose exec -T redis redis-cli CONFIG GET save | tail -1)" \
+    "$(curl -s "$MAIL_URL/admin/behavior")")" > "$RUN/context.json"
 
 PG_SNAPSHOT="SELECT json_build_object(
   'wal_lsn', pg_current_wal_lsn()::text,

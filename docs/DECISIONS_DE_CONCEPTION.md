@@ -331,6 +331,7 @@ Décisions du 2026-12-02. Toutes les valeurs chiffrées restent **à calibrer**.
 - **Conséquences.**
   - Les hypothèses comparatives doivent préciser le niveau de latence où elles s'appliquent.
   - Avec un worker B séquentiel, le débit maximal de B est d'environ 1 / latence : la charge « nominale » d'E01 doit être revue (D32).
+- **Valeurs (2026-12-02).** Les deux bornes de la plage publiée : rapide p50 15 ms / p99 100 ms (≈ SendGrid), lent p50 170 ms / p99 450 ms (≈ Amazon SES). Moyennes des tirages : environ 21 ms et 185 ms.
 
 ### D29 : Limite de débit du tiers (429)
 
@@ -412,6 +413,10 @@ Décisions du 2026-12-02. Toutes les valeurs chiffrées restent **à calibrer**.
 | I21 | Pannes E03 et E06 **armées par SIGUSR2** pendant le run (ou par variable au démarrage) ; le processus s'arrête net avec le code 137 | Choisir le moment exact de la panne sans redémarrer le conteneur | `src/fault.ts` |
 | I22 | Le `.env` ne fournit que des valeurs **par défaut** aux scripts ; le shell l'emporte | Bug trouvé au premier run : `DELIVERY_MODE` et tous les paramètres de run étaient écrasés par le `.env` | `infra/lib.sh` |
 | I23 | `pg_stat_reset()` au début de chaque run, plus des instantanés PostgreSQL avant et après (WAL, commits, tuples, tailles) | Les écarts mesurés ne contiennent que le run | `infra/run.sh` |
+| I24 | Paramètres `MOCK_*` **tous à 0 par défaut** (mock instantané, sans limite ni échec) ; modifiables à chaud par `POST /admin/behavior` ; `POST /admin/reset` restaure les valeurs de départ, la graine et le seau | Les scripts de preuve restent valables ; E08 peut dégrader le tiers en cours de run ; deux runs successifs voient la même séquence aléatoire | `src/mock-mail/behavior.ts`, `src/mock-mail/server.ts` |
+| I25 | Ordre de traitement d'un envoi : panne (503 immédiat), seau à jetons (429 immédiat), latence, 503 isolé, réception, réponse perdue | Un vrai fournisseur refuse vite ce qu'il ne peut pas traiter ; un 503 isolé ou une réponse perdue coûte la latence entière | `src/mock-mail/server.ts` |
+| I26 | « Réponse perdue » : la réception est journalisée, puis la connexion est coupée sans réponse (`res.destroy()`) ; l'appelant voit une erreur réseau | Reproduit le cas réel « le fournisseur a envoyé, mais on ne le sait pas », source des doublons | `src/mock-mail/server.ts` |
+| I27 | Les tirages aléatoires (latence, échecs) sont faits à l'arrivée de la requête, avec mulberry32 ; latence log-normale par Box-Muller, σ = ln(p99/p50) / 2,326 | Reproductible avec la graine. Limite : sous concurrence, l'ordre d'arrivée varie, donc l'attribution des tirages aux messages aussi ; la distribution, elle, est identique | `src/mock-mail/behavior.ts` |
 
 ## Constats
 

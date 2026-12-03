@@ -95,6 +95,14 @@ services:
     environment:
       <<: *app-env
       ROLE: mock-mail
+      # Tiers réaliste (D27 à D30, src/mock-mail/behavior.ts). 0 = désactivé.
+      MOCK_LATENCY_P50_MS: ${MOCK_LATENCY_P50_MS:-0}
+      MOCK_LATENCY_P99_MS: ${MOCK_LATENCY_P99_MS:-0}
+      MOCK_SEED: ${MOCK_SEED:-1}
+      MOCK_RATE_LIMIT_PER_S: ${MOCK_RATE_LIMIT_PER_S:-0}
+      MOCK_RATE_BURST: ${MOCK_RATE_BURST:-}
+      MOCK_FAIL_503_P: ${MOCK_FAIL_503_P:-0}
+      MOCK_ACCEPT_LOST_P: ${MOCK_ACCEPT_LOST_P:-0}
     ports:
       - "4000:4000"
     healthcheck:
