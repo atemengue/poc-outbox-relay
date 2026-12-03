@@ -687,6 +687,41 @@ Contexte : on fige `POC_CANVAS.md` avec le banc actuel ; l'idempotence (variante
 - **Options.** Tel quel, avec un signal faible déclaré ; ou renforcé maintenant (jobs en attente au moment du kill).
 - **Choix.** Tel quel : 24 req/s, Redis tué 5 s, sans persistance puis avec AOF. Le canvas et l'ADR déclarent que le signal de H2 repose sur environ un job en attente par run. Un E04 renforcé part sur la branche suivante.
 
+### D63 : Règle des marges (hypothèses comparatives)
+
+- **Contexte.** Règle fixée **avant** de voir la variance de la session 3, pour ne pas choisir les marges en connaissant les écarts.
+- **Options.** Séparation des étendues plus un écart d'au moins 10 % ; séparation seule ; écart relatif seul.
+- **Choix.** « X fait mieux que Y » si (1) les étendues des 3 répétitions ne se chevauchent pas (le pire de X bat le meilleur de Y) **et** (2) l'écart entre les moyennes vaut au moins 10 %. Sinon : « pas de différence ». S'applique à H4, H6 et H7.
+
+### D64 : Seuils absolus fixés par le contexte métier
+
+- **Options.** Seuils métier tirés du scénario ; comparatif seulement ; mixte.
+- **Choix.** Les seuils « à calibrer » deviennent des seuils **métier**, déduits du scénario (`SCENARIO_MOTIVATION.md`, A1, A4) et non des mesures. Ce sont des choix de l'étudiant, justifiés et assumés comme tels. Valeurs : décision suivante.
+
+### D65 : Indicateur de latence du verdict
+
+- **Contexte.** Avec environ 150 messages par run, le p95 est le 8ᵉ message le plus lent et saute d'un palier de backoff à l'autre (artefact d'E02).
+- **Options.** p95 sur les 3 répétitions réunies ; p50 et délai moyen ; comptage par paliers de délai.
+- **Choix.** p50 et p95 calculés sur les messages **des 3 répétitions réunies** (environ 450 par scénario) ; le délai moyen est rapporté en plus.
+
+### D66 : Indicateurs du coût (H7)
+
+- **Options.** Mémoire et WAL, avec le CPU rapporté ; les trois, à la majorité ; chacun séparément.
+- **Choix.** Verdict sur la **mémoire applicative maximale** (Redis compris) et le **WAL par message**. Le CPU est rapporté sans verdict : il varie de 10 à 20 % entre répétitions et l'échantillonnage est lent (C04).
+
+### D67 : Valeurs des seuils métier
+
+Choix de l'étudiant, tirés du scénario (D64), pas des mesures :
+
+| Mesure | Seuil | Justification |
+|---|---|---|
+| Latence E01 | p95 ≤ 5 s (3 répétitions réunies) | Le client vient de payer : le courriel doit arriver pendant qu'il est encore sur la page de confirmation. Calibrage : toutes les configs sous 1,5 s |
+| Rattrapage E02, E05 | ≤ 60 s après `fault_end` | Dans la minute qui suit l'incident, les clients touchés ont leur courriel. Calibrage : 8 à 10 s (E02), moins de 1 s (E05) |
+| Doublons | 0 sans réponse perdue ; au plus 1 par réponse perdue | Borne du « au moins une fois », liée au mécanisme plutôt qu'à un pourcentage (A4) |
+| Mémoire (H7) | surcoût de D sur B ≤ 10 % d'un VPS de 2 Go (≈ 200 Mio) | Petit VPS courant pour une plateforme solo ; précise A1. Calibrage : surcoût d'environ 70 Mio |
+
+Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; doublons ≤ 1 % ou ≤ 5 % ; VPS de 1 Go, ou pas de budget absolu.
+
 ---
 
 ## Choix d'implémentation

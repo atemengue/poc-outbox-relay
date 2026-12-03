@@ -17,7 +17,7 @@ Ce document distingue trois choses :
 
 | ID | Supposition | Pourquoi elle compte | Si elle est fausse |
 |---|---|---|---|
-| A1 | Le contexte est **un seul VPS** aux ressources limitées, exploité par un développeur seul ou une petite équipe, sans SRE (`CLAUDE.md`, « Problème ») | Elle justifie l'importance du coût en ressources et en complexité | Un contexte multi-serveurs ou avec une équipe d'exploitation change la pondération des coûts |
+| A1 | Le contexte est **un seul VPS** aux ressources limitées (supposé de **2 Go** de mémoire pour le budget de H7, D67), exploité par un développeur seul ou une petite équipe, sans SRE (`CLAUDE.md`, « Problème ») | Elle justifie l'importance du coût en ressources et en complexité | Un contexte multi-serveurs ou avec une équipe d'exploitation change la pondération des coûts |
 | A2 | La **VM Docker Desktop** (macOS) est assez représentative d'un VPS pour **comparer** les configurations entre elles | Toutes les mesures y sont faites (D18) | Les valeurs absolues ne se transposent pas ; seules les comparaisons relatives restent valables |
 | A3 | Le **mock-mail** représente correctement un fournisseur de courriel : une **latence par appel** et une **limite de débit (429)**, à calibrer (D27) ; un 503 immédiat pendant une panne (D02) | La panne du tiers et ses limites sont simulées par lui | Les valeurs choisies ne reflètent pas un vrai fournisseur ; les timeouts et les échecs aléatoires ne sont pas couverts (non tranché) |
 | A4 | Pour un courriel de confirmation, **un doublon est moins grave qu'une perte** | Elle justifie « au moins une fois » plutôt que « exactement une fois » (L1) | Si les doublons sont inacceptables, l'idempotence devient obligatoire et son coût doit être mesuré |
@@ -50,16 +50,17 @@ Chaque mesure se calcule à partir des fichiers produits par `infra/run.sh`.
 | Mesure | Définition | Source | Critère | Seuil |
 |---|---|---|---|---|
 | **Taux de perte** | perdus / créés | `reconcile.json` | B et D : **= 0** | **0**. Ce n'est pas un seuil choisi : c'est l'invariant non négociable (`INVARIANTS.md`) |
-| Taux de doublons | paiements dupliqués / créés | `reconcile.json` | B et D : ≤ seuil | à calibrer |
-| Temps de rattrapage | dernière livraison d'un message créé pendant la panne, moins `fault_end` | `events.jsonl`, `receptions.json`, `payments.csv` | ≤ seuil | à calibrer |
-| Latence de bout en bout | p50, p95, p99 | `reconcile.json` | E01 : p95 ≤ seuil | à calibrer |
-| Débit soutenu | messages livrés par seconde pendant la charge | `receptions.json`, `events.jsonl` | E07 : D ≥ B, ou une marge | à calibrer |
-| CPU et mémoire | moyenne et maximum par conteneur, puis total par configuration | `stats.jsonl` | Surcoût de D par rapport à B ≤ budget VPS | à calibrer |
-| Écritures PostgreSQL | octets de WAL, commits et mises à jour **par message** | `pg_before.json`, `pg_after.json` | Surcoût par message ≤ seuil | à calibrer |
+| Doublons | paiements dupliqués, rapportés aux réponses perdues du tiers (`lostResponses`) | `reconcile.json`, `receptions.json` | B et D : 0 sans réponse perdue ; au plus 1 par réponse perdue | seuil métier (D67) |
+| Temps de rattrapage | dernière livraison d'un message créé pendant la panne, moins `fault_end` | `events.jsonl`, `receptions.json`, `payments.csv` | E02, E05 : ≤ 60 s ; comparaisons selon D63 | seuil métier (D67) |
+| Latence de bout en bout | p50 et p95 sur les messages des 3 répétitions réunies (D65), délai moyen rapporté | `receptions.json`, `payments.csv` | E01 : p95 ≤ 5 s | seuil métier (D67) |
+| Débit soutenu | messages livrés par seconde pendant la charge | `receptions.json`, `events.jsonl` | E07 : comparaison selon D63 | règle D63 |
+| Mémoire | maximum de la somme des conteneurs applicatifs, Redis compris | `stats.jsonl` | Comparaison D/B selon D63 ; surcoût de D sur B ≤ 10 % d'un VPS de 2 Go (≈ 200 Mio) | seuil métier (D67) |
+| CPU | moyenne et maximum par conteneur | `stats.jsonl` | Rapporté sans verdict (D66) | – |
+| Écritures PostgreSQL | octets de WAL, commits et mises à jour **par message** | `pg_before.json`, `pg_after.json` | WAL par message : comparaison D/B selon D63 | règle D63 |
 | Mémoire Redis | maximum de `used_memory` | `redis.jsonl` | Sous la limite du conteneur, sans OOM kill | 256 Mo (D04) |
 | Complexité | score de la grille | grille, section 5 | Comparaison de D et B | grille à définir |
 
-Une hypothèse est tranchée sur **toutes les répétitions** d'un même scénario, pas sur un seul run. Le nombre de répétitions est à calibrer.
+Une hypothèse est tranchée sur **toutes les répétitions** d'un même scénario, pas sur un seul run : 3 répétitions (D57), graine du mock = numéro de répétition (D56). Comparaisons : « X fait mieux que Y » si les étendues des 3 répétitions ne se chevauchent pas **et** si l'écart des moyennes est d'au moins 10 % (D63).
 
 ## 5. Grille de complexité (à définir)
 
