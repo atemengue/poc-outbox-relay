@@ -52,6 +52,10 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
 | D38 | Équité | B comparé deux fois : tel que conçu (1 worker) et à parallélisme égal à D |
 | D39 | Équité | Parallélisme égal pour B : 10 workers (`OUTBOX_WORKERS=10`), sans code nouveau |
 | D40 | Calibrage | Marges strictes du critère de capacité : ratio ≥ 0,98, pente ≤ 2 % du débit, résorption ≤ 5 s |
+| D41 | Point de décision 1 | E01 à 50 % de la capacité de B : 2,5 req/s (tiers lent), 16 req/s (tiers rapide) |
+| D42 | Point de décision 1 | E07 à deux débits : environ 50 % et 125 % de la capacité des configs parallèles (lent 24 et 60, rapide 224 et 560) |
+| D43 | Point de décision 1 | Seau à jetons à environ 50 % de la capacité des configs parallèles (lent 24/s, rapide 224/s), rafale d'1 s |
+| D44 | Point de décision 1 | Tiers lent pour les expériences à un seul niveau (E02 à E06) |
 
 ---
 
@@ -475,6 +479,54 @@ Décisions du 2026-12-02, prises au vu du bilan de `CALIBRAGE.md`, phase 1.
   - pente du retard ≤ 2 % du débit envoyé ;
   - résorption ≤ 5 s.
 - **Conséquences.** Capacités avec le tiers lent : B = 5 req/s, C = 48 req/s, D = 48 req/s. Le rapport de phase 1 peut afficher ce verdict.
+
+
+## Point de décision 1 (après la phase 1)
+
+Décisions du 2026-12-02, au vu des capacités retenues (D40) : B 5 / 32, B×10, C et D 48 / 448 req/s (tiers lent / rapide). Voir `CALIBRAGE.md`, phase 1.
+
+### D41 : Débit d'E01
+
+- **Options.**
+  1. 50 % de la capacité de B.
+  2. 80 %.
+  3. Le même débit pour les deux niveaux de latence.
+- **Choix.** Option 1 : **2,5 req/s** avec le tiers lent, **16 req/s** avec le tiers rapide.
+- **Conséquences.**
+  - Marge confortable même si un palier limite bascule d'une répétition à l'autre.
+  - Le script k6 accepte un débit décimal : 2,5 req/s s'écrit 25 requêtes par tranche de 10 s.
+  - A doit tenir ce débit (D37) : à vérifier en phase 2.
+
+### D42 : Débits d'E07
+
+- **Options.**
+  1. Deux débits.
+  2. Un seul, au-dessus de B.
+  3. Un seul, au-dessus de tous.
+- **Choix.** Option 1 :
+  - **environ 50 %** de la capacité des configs parallèles (lent **24**, rapide **224** req/s) : B est saturé, B×10, C et D tiennent ;
+  - **environ 125 %** (lent **60**, rapide **560** req/s) : tout le monde sature ; on compare l'accumulation, la résorption et la dégradation de D avant C (phase 1, tiers rapide).
+- **Conséquences.** Avec le seau actif (D43), le premier débit d'E07 tombe exactement à la limite du tiers, et le second la dépasse largement : les configs parallèles recevront des 429. C'est voulu pour H9, mais la capacité effective des configs parallèles devient celle du seau, pas la leur.
+
+### D43 : Limite de débit du tiers
+
+- **Options.**
+  1. Environ 50 % de la capacité des configs parallèles.
+  2. À la capacité de B.
+  3. Désactivée sauf en E08.
+- **Choix.** Option 1 : `MOCK_RATE_LIMIT_PER_S` = **24** (tiers lent) ou **224** (tiers rapide), rafale = 1 s de débit (valeur par défaut). Active dans toutes les expériences sauf la phase 1 (capacité, `EXPERIMENT=CAP`).
+- **Conséquences.**
+  - Au-dessus de la capacité de B : B n'est jamais limité par le tiers. Seules les configs parallèles reçoivent des 429 sous forte charge, ce qui teste directement H9.
+  - Le seau est lié au niveau de latence.
+
+### D44 : Niveau de latence des expériences à un seul niveau
+
+- **Options.**
+  1. Lent.
+  2. Rapide.
+  3. Les deux partout.
+- **Choix.** Tiers **lent** pour E02 à E06. E01 et E07 restent aux deux niveaux (D28). E08 : à trancher en phase 3.
+- **Conséquences.** Les pannes laissent un vrai retard à rattraper (H4), et des jobs attendent dans Redis au moment du kill en E04, condition pour tester H2 (C05). À vérifier en phase 2.
 
 ---
 

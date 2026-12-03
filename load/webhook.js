@@ -1,7 +1,7 @@
 // Charge k6 : POST /webhooks/payment à débit constant.
 //
 // Variables (passées par infra/run.sh) :
-//   RATE      requêtes par seconde (obligatoire)
+//   RATE      requêtes par seconde (obligatoire), décimal accepté (ex. 2.5)
 //   DURATION  durée, ex. 60s (obligatoire)
 //   VUS       utilisateurs virtuels pré-alloués (défaut : RATE)
 //   API_URL   ex. http://api:3000 (fixé dans docker-compose.yml)
@@ -21,15 +21,19 @@ function required(name) {
 
 const RATE = Number(required('RATE'));
 const DURATION = required('DURATION');
-const VUS = Number(__ENV.VUS || RATE);
+const VUS = Number(__ENV.VUS || Math.max(1, Math.ceil(RATE)));
+if (!(RATE > 0)) throw new Error(`RATE invalide : ${__ENV.RATE}`);
+// k6 veut un nombre entier de requêtes par timeUnit : un débit décimal
+// (ex. 2.5 req/s, D41) est exprimé par tranche de 10 s (25 / 10 s).
+const INTEGER_RATE = Number.isInteger(RATE);
 const API_URL = required('API_URL');
 
 export const options = {
   scenarios: {
     webhooks: {
       executor: 'constant-arrival-rate',
-      rate: RATE,
-      timeUnit: '1s',
+      rate: INTEGER_RATE ? RATE : Math.round(RATE * 10),
+      timeUnit: INTEGER_RATE ? '1s' : '10s',
       duration: DURATION,
       preAllocatedVUs: VUS,
       maxVUs: VUS,

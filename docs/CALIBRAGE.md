@@ -80,7 +80,13 @@ La capacité est le plus haut palier soutenu. Les marges ne sont pas fixées d'a
 
 **Attendu, à vérifier et non à supposer.** Avec un worker B séquentiel, la capacité de B est de l'ordre de 1 / latence moyenne, soit quelques dizaines de msg/s au niveau rapide et quelques msg/s au niveau lent. Celle de D est de l'ordre de `BULL_CONCURRENCY` / latence moyenne.
 
-**Point de décision 1 :**
+**Point de décision 1 (tranché le 2026-12-02 : D41 à D44) :**
+- E01 : 2,5 req/s (lent), 16 req/s (rapide) ;
+- E07 : 24 et 60 req/s (lent), 224 et 560 req/s (rapide) ;
+- seau à jetons : 24/s (lent), 224/s (rapide), rafale d'1 s, actif hors phase 1 ;
+- tiers lent pour E02 à E06.
+
+Liste d'origine des points à trancher :
 - le débit d'E01 : une fraction de la capacité de B, à choisir ;
 - les débits d'E07 et le pic d'E08 : au-dessus de la capacité de B ;
 - les paramètres du seau à jetons, par rapport aux capacités mesurées ;
@@ -244,8 +250,8 @@ Une seule répétition par palier. Les paliers limites (B à 40 req/s avec le ti
 
 - [x] les marges du critère de capacité (D40) ;
 - [x] les capacités mesurées (phase 1 terminée) : tiers lent B 5, B×10 48, C 48, D 48 ; tiers rapide B 32, B×10 448, C 448, D 448 ;
-- [ ] les débits d'E01, d'E07 et du pic d'E08 ;
-- [ ] les paramètres du seau à jetons ;
+- [x] les débits d'E01 et d'E07 (D41, D42) ; le pic d'E08 reste à fixer (phase 3) ;
+- [x] les paramètres du seau à jetons (D43) ;
 - [ ] les durées, moments de panne et délais de rattrapage de chaque expérience ;
 - [ ] les seuils et les marges de réfutation de chaque hypothèse ;
 - [ ] le nombre de répétitions officielles ;

@@ -257,7 +257,7 @@ Par run : messages créés, livrés, perdus, dupliqués ; délai de bout en bout
 | E07 | Charge élevée | B, C, D |
 | E08 | Journée de lancement : pic + tiers lent qui limite le débit (composite, D26) | à confirmer |
 
-Toutes les expériences tournent avec un tiers réaliste (D27) : latence log-normale à 2 niveaux (D28), limite de débit par seau à jetons, 429 traité comme un échec (D29), échecs aléatoires à 0 par défaut (D30). Réglé par les variables `MOCK_*` (voir `.env.example`, tout à 0 = mock instantané) ou à chaud par `POST /admin/behavior`. Niveaux de latence retenus : rapide p50 15 / p99 100 ms, lent p50 170 / p99 450 ms (bornes de la plage publiée). Débit du seau : à calibrer.
+Toutes les expériences tournent avec un tiers réaliste (D27) : latence log-normale à 2 niveaux (D28), limite de débit par seau à jetons, 429 traité comme un échec (D29), échecs aléatoires à 0 par défaut (D30). Réglé par les variables `MOCK_*` (voir `.env.example`, tout à 0 = mock instantané) ou à chaud par `POST /admin/behavior`. Niveaux de latence retenus : rapide p50 15 / p99 100 ms, lent p50 170 / p99 450 ms (bornes de la plage publiée). Valeurs retenues (D41 à D44) : E01 à 2,5 / 16 req/s, E07 à 24 et 60 / 224 et 560 req/s, seau à 24 / 224 req/s (tiers lent / rapide), tiers lent pour E02 à E06.
 
 Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille de complexité à écrire dans `docs/POC_CANVAS.md` **avant le premier run officiel**.
 
@@ -300,5 +300,5 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - Disjoncteur (circuit breaker) sur l'appel au tiers : l'ajouter à B et D, ou le citer comme amélioration hors POC (`docs/TACTIQUES_RESILIENCE.md`, section 3).
 - Façon de jouer E06 : crash du relay seul (pas de doublon, constat C01) ou avec une rétention courte.
 - Volume, durées de panne, répétitions officielles, hypothèses, critères de complexité.
-- Tiers réaliste : débit et rafale du seau à jetons, expériences où activer les échecs aléatoires (forme tranchée : D28 à D30).
-- Recalibrage (déroulé et phase 1 tranchés : D31 à D37) : marges du critère de capacité et fractions de la capacité pour E01, E07 et E08 après la phase 1 ; forme du pic et contenu d'E08.
+- Tiers réaliste : expériences où activer les échecs aléatoires (forme tranchée : D28 à D30 ; seau : D43).
+- Recalibrage : phase 1 faite et point de décision 1 tranché (D31 à D44). Restent la phase 2 (E01 à E07), la forme du pic et le contenu d'E08 (phase 3).
