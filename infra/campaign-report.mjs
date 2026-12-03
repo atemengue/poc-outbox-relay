@@ -38,7 +38,8 @@ for (const dir of dirs) {
   const env = ctx.env;
   const events = readJsonl(`${dir}/events.jsonl`);
   const ev = (name) => events.find((e) => e.event === name);
-  const receptions = readJson(`${dir}/receptions.json`)?.receptions ?? [];
+  const rxFile = readJson(`${dir}/receptions.json`);
+  const receptions = rxFile?.receptions ?? [];
   const k6 = readJson(`${dir}/k6-summary.json`)?.metrics ?? {};
   const a = readJson(`${dir}/pg_before.json`);
   const b = readJson(`${dir}/pg_after.json`);
@@ -101,14 +102,18 @@ for (const dir of dirs) {
     dir,
     exp: env.EXPERIMENT,
     mode: env.DELIVERY_MODE,
-    variant: [Number(env.OUTBOX_WORKERS ?? 1) > 1 && `${env.OUTBOX_WORKERS} workers`, env.REDIS_FAULT && `redis ${env.REDIS_FAULT}`, env.REDIS_ARGS?.includes('appendonly yes') && 'AOF',
-      env.EXPERIMENT === 'E06' && `idem ${env.IDEMPOTENCY}`].filter(Boolean).join(', '),
+    variant: [
+      { '170': 'lent', '15': 'rapide' }[env.MOCK_LATENCY_P50_MS ?? ''] ?? (Number(env.MOCK_LATENCY_P50_MS || 0) > 0 ? `latence ${env.MOCK_LATENCY_P50_MS} ms` : null),
+      Number(env.OUTBOX_WORKERS ?? 1) > 1 && `${env.OUTBOX_WORKERS} workers`, env.REDIS_FAULT && `redis ${env.REDIS_FAULT}`, env.REDIS_ARGS?.includes('appendonly yes') && 'AOF',
+      env.EXPERIMENT === 'E06' && `keep ${env.BULL_KEEP_JOBS}`, env.EXPERIMENT === 'E06' && `idem ${env.IDEMPOTENCY}`,
+      `r${ctx.repetition ?? 1}`].filter(Boolean).join(', '),
     rate: Number(env.RATE),
     created: r.created,
     delivered: r.delivered,
     lost: r.lost,
     dup: r.duplicatedPayments,
     rejected: r.mockRejected,
+    rateLimited: rxFile?.rateLimited ?? 0,
     p50: r.latencyMs.p50,
     p95: r.latencyMs.p95,
     p99: r.latencyMs.p99,
@@ -136,15 +141,15 @@ for (const dir of dirs) {
 const out = [];
 out.push('# Campagne de calibrage');
 out.push('');
-out.push('> Runs de **calibrage** : paramètres exploratoires, une seule répétition. Ces chiffres servent à fixer les seuils et les paramètres des runs officiels ; ce ne sont **pas** des résultats.');
+out.push('> Runs de **calibrage** : ces chiffres servent à fixer les seuils et les paramètres des runs officiels ; ce ne sont **pas** des résultats. « Perdus » compte aussi les messages encore en attente quand le run n\'est pas rattrapé (colonne « Rattrapé » à non) : ce sont alors des messages **non livrés à la fin**, pas des pertes.');
 out.push('');
 out.push('## Livraison');
 out.push('');
-out.push('| Exp | Config | Variante | Débit (req/s) | Créés | Livrés | Perdus | Doublons | Refus 503 | Rattrapage (s) | Retard après charge (s) | Débit livré (msg/s) | Rattrapé |');
-out.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+out.push('| Exp | Config | Variante | Débit (req/s) | Créés | Livrés | Perdus | Doublons | Refus 503 | Refus 429 | Rattrapage (s) | Retard après charge (s) | Débit livré (msg/s) | Rattrapé |');
+out.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
 for (const x of rows) {
   if (x.error) { out.push(`| ${x.dir} | ${x.error} |`); continue; }
-  out.push(`| ${x.exp} | ${x.mode} | ${x.variant || ''} | ${x.rate} | ${x.created} | ${x.delivered} | ${x.lost} | ${x.dup} | ${x.rejected} | ${fmt(x.catchUp, 1)} | ${fmt(x.tail, 1)} | ${fmt(x.throughput, 1)} | ${x.settled ? 'oui' : '**non**'} |`);
+  out.push(`| ${x.exp} | ${x.mode} | ${x.variant || ''} | ${x.rate} | ${x.created} | ${x.delivered} | ${x.lost} | ${x.dup} | ${x.rejected} | ${x.rateLimited} | ${fmt(x.catchUp, 1)} | ${fmt(x.tail, 1)} | ${fmt(x.throughput, 1)} | ${x.settled ? 'oui' : '**non**'} |`);
 }
 out.push('');
 out.push('## Latence');

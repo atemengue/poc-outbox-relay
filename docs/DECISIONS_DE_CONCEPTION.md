@@ -59,6 +59,10 @@ Toutes les valeurs marquées « provisoire » sont **à calibrer** et à figer d
 | D45 | E06 | Deux variantes : crash seul (rétention normale) et rétention courte (`BULL_KEEP_JOBS=0`), chacune avec et sans idempotence |
 | D46 | Phase 2 | B×10 mesuré dans E01, E02 et E07 |
 | D47 | Phase 2 | Pas d'échecs aléatoires du tiers en phase 2 ; décision reportée à E08 (phase 3) |
+| D48 | Phase 2 | Charge 60 s, panne à 20 s ; 10 s (E02, E05), 5 s (E04), redémarrage après 3 s (E03, E06) |
+| D49 | Phase 2 | Attente de résorption plafonnée à 180 s ; au-delà, « non livrés à la fin » |
+| D50 | Phase 2 | E07 : 3 répétitions à 50 %, 1 seule à 125 % |
+| D51 | Phase 2 | Trois sessions : E01 et E02 ; E03 à E06 ; E07 |
 
 ---
 
@@ -564,6 +568,44 @@ Décisions du 2026-12-02.
   3. Faibles partout.
 - **Choix.** Option 1. La phase 2 garde des pannes isolées (A8), avec seulement la latence et le seau. Les échecs aléatoires sont décidés pour E08, en phase 3.
 
+### D48 : Charge et pannes en phase 2
+
+- **Options.**
+  1. Charge 60 s, panne à 20 s.
+  2. 30 s, panne à 10 s.
+  3. 60 s, pannes plus longues.
+- **Choix.** Option 1 : charge de 60 s, panne à 20 s, d'une durée de 10 s (E02, E05) ou 5 s (E04, Redis), redémarrage après 3 s (E03, E06). Valeurs provisoires, à figer au point de décision 2.
+
+### D49 : Attente de résorption en phase 2
+
+- **Options.**
+  1. Plafond 180 s.
+  2. Plafond 600 s.
+  3. Résorption complète.
+- **Choix.** `SETTLE_TIMEOUT_S=180`. Les messages encore en attente au-delà sont **non livrés à la fin**, pas perdus : ils sont toujours `pending` ou en file. Le rapport de campagne le rappelle.
+
+### D50 : Réduction d'E07
+
+- **Options.**
+  1. 1 répétition à 125 %.
+  2. B (1 worker) à 50 % seulement.
+  3. Les deux réductions.
+  4. Ne pas réduire.
+- **Choix.** Option 1 : 3 répétitions au débit 50 %, 1 seule au débit 125 %. 32 runs au lieu de 48.
+
+### D51 : Découpage de la phase 2
+
+- **Options.**
+  1. Trois sessions.
+  2. Une seule session.
+  3. Une session par expérience.
+- **Choix.** Trois sessions (`SESSION=1|2|3 ./infra/phase2.sh`) :
+  1. E01 et E02 (45 runs) ;
+  2. E03 à E06 (13 runs) ;
+  3. E07 (32 runs).
+  
+  On regarde les résultats entre deux sessions.
+
 ---
 
 ## Choix d'implémentation
@@ -601,6 +643,7 @@ Décisions du 2026-12-02.
 | I29 | Phase 1 : paliers sous l'étiquette `EXPERIMENT=CAP`. Montée ×2 depuis `START_RATE=4` ; arrêt au premier palier dont le ratio livré / envoyé passe sous `STOP_RATIO=0.9` ; affinage à 1,25, 1,5 et 1,75 fois le dernier palier passé. **`STOP_RATIO` est une heuristique d'arrêt, provisoire, pas le critère de capacité** | Si le ratio est ≥ 0,9 au palier L et < 0,9 au palier 2L, la capacité est entre environ 0,9 L et 1,8 L : l'affinage couvre cet intervalle. Les indicateurs sont calculés sur la seconde moitié de la fenêtre de charge pour exclure la montée | `infra/phase1-capacity.sh`, `infra/capacity-report.mjs` |
 | I30 | B×N : `OUTBOX_WORKERS=N` dans `run.sh` (`--scale outbox-worker=N`, mode `outbox` seulement, suffixe `xN` dans le nom du run) ; dans les rapports, le CPU et la mémoire d'un service sont la **somme de ses répliques** à chaque instant. Correctif : le tableau des options `--scale` est développé par `${SCALE[@]+"${SCALE[@]}"}`, car le bash de macOS (3.2) refuse un tableau vide sous `set -u` (les runs C et D échouaient au démarrage) | Comparer le coût réel de B×10 avec D (H7) ; avant, les répliques étaient moyennées ou listées à part | `infra/run.sh`, `infra/campaign-report.mjs`, `infra/phase1-capacity.sh` |
 | I31 | Règle d'arrêt de la montée en phase 1 = **le verdict D40 lui-même** (palier non tenu), au lieu du seuil séparé `STOP_RATIO=0.9` de I29 | Avec le tiers rapide, C à 512 req/s avait un ratio de 0,906 : non tenu, mais au-dessus de 0,9. La montée a continué et l'affinage est tombé au-dessus de la capacité ; C a dû être rejoué | `infra/phase1-capacity.sh`, `infra/capacity-report.mjs --held` |
+| I32 | Script de phase 2 : E02 à E06 joués au **débit nominal d'E01 avec le tiers lent** (2,5 req/s), puisque leurs scénarios d'attributs de qualité précisent « charge nominale » ; le rapport de campagne affiche le niveau de latence, la répétition, la rétention (E06) et les refus 429 | Lecture directe de `TACTIQUES_RESILIENCE.md` ; à remettre en cause pour E04 si la file reste vide au moment du kill (C05) | `infra/phase2.sh`, `infra/campaign-report.mjs` |
 
 ## Constats
 

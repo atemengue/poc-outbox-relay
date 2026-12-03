@@ -266,5 +266,6 @@ Une seule répétition par palier. Les paliers limites (B à 40 req/s avec le ti
 | Script de la phase 1 (paliers géométriques, puis affinage) | fait : `infra/phase1-capacity.sh` (I29, règle d'arrêt I31) |
 | Suivi du retard **pendant** le run (lignes `pending`, jobs en attente) | fait : `backlog.jsonl` (I28), intervalle réel d'environ 1,2 à 1,3 s pour 1 s demandée |
 | Indicateurs de capacité par palier dans le rapport (D34) | fait : `infra/capacity-report.mjs` (ratio, débit livré, pente du retard, résorption) |
+| Script de la phase 2 (trois sessions, D51) | fait : `infra/phase2.sh` (I32) |
 | Charge en rampe pour E08 (`ramping-arrival-rate`) | à écrire |
 | Dégradation du tiers en cours de run pour E08 | possible par `POST /admin/behavior` ; à brancher dans `run.sh` |
