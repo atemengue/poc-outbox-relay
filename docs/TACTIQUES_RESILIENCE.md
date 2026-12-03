@@ -59,6 +59,7 @@ Les tactiques suivent le catalogue des tactiques de disponibilité de Bass, Clem
 | **Redémarrage automatique** | désactivé exprès (`restart: "no"`) | Pour que les crashs restent visibles. En production, on ajouterait `restart: unless-stopped` |
 | **Redondance** (active ou passive) | absente | Hors contexte : un seul VPS (A1) |
 | **Cloisonnement (bulkhead)**, limitation de débit | absents | Pertinent pour E07 et E08 : face aux 429 du tiers, un limiteur côté émetteur (BullMQ en propose un) éviterait des refus. Non prévu |
+| **Jitter sur le backoff** | absent | Sans jitter, les retries refusés repartent ensemble. En E04, la cascade de 429 de D se rejoue à l'identique d'un run à l'autre (C08) |
 | **Retraitement des `failed`** | absent | Une ligne `failed` est définitive ; il n'y a pas d'outil pour la rejouer |
 | **Heartbeat des workers** | absent | Un worker B ou un relay bloqué ne serait pas détecté. BullMQ a son propre mécanisme pour les jobs bloqués (« stalled ») |
 

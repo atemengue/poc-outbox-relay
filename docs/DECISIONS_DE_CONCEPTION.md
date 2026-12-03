@@ -714,11 +714,21 @@ Avec le tiers lent, B×10 a la même capacité que C et D selon D40 (48 req/s). 
 
 Au redémarrage de Redis, le relay republie d'un coup les lignes `pending` accumulées, et les 10 workers BullMQ dépassent la limite du tiers lent (24/s). Les jobs refusés (429) repartent en backoff exponentiel. Session 2 : environ 1 450 refus 429 par run, et 42 et 49 messages non livrés après 180 s. Reproduit sur banc corrigé (I33) : 39 jobs dans `delayed`, chacun après 7 échecs 429, prochaine tentative dans 64 s ; tous livrés quand l'attente est prolongée. C n'a aucun 429 : il n'a pas de rattrapage, puisque ses messages pendant la panne sont perdus.
 
+**Déterminisme (session 2b).** Le backoff de BullMQ n'a pas de jitter, et le mock a une graine fixe. La cascade se rejoue donc à l'identique d'un run à l'autre : 131,4 s de rattrapage pour les 4 runs E04 D, ce qui correspond au palier de 7 échecs (1 + 2 + … + 64 = 127 s, plus l'envoi). Les retries synchronisés entretiennent probablement la cascade ; c'est une piste, pas encore vérifiée. Le jitter est une tactique absente du POC.
+
 **Conséquences.** L'attente d'E04 passe à 600 s (D53). Pour l'ADR, ce rattrapage en rafale contre un tiers limité est un coût propre aux configs qui conservent les messages ; un limiteur côté émetteur (`TACTIQUES_RESILIENCE.md`, section 3) l'éviterait.
 
 ### C09 : Même avec une rétention nulle et sans idempotence, un crash du relay ne produit aucun doublon (E06, session 2)
 
 Les 4 variantes de D45 (rétention 1000 ou 0, idempotence on ou off) donnent 0 doublon, alors que la panne a bien eu lieu (crash journalisé). Le mécanisme de C01 joue quelle que soit la rétention : le worker marque la ligne `sent` (UPDATE sans condition sur le statut) juste après le ROLLBACK du relay, et la ligne n'est jamais republiée. Le doublon de `infra/check-step6.sh` venait d'une remise en `pending` **faite par SQL**, pas d'un crash. D45 attendait à tort un doublon sans idempotence. Voir D54.
+
+### C10 : En E04, les pertes de C viennent des `queue.add()` refusés, pas de Redis
+
+Session 2b : 175 pertes sans persistance, 177 avec AOF, et exactement autant de `queue.add échoué, courriel perdu` dans le journal de l'API (`Stream isn't writeable and enableOfflineQueue options is false`). À 24 req/s, C traite deux fois plus vite que la charge : sa file est presque vide au moment du kill, et l'AOF n'a rien à sauver. Pour C, E04 mesure donc l'écriture hors transaction (sa faiblesse voulue), pas la persistance de Redis.
+
+### C11 : L'idempotence de D ne couvre pas les réponses perdues (E06, session 2b)
+
+Avec 5 % de réponses perdues : 11 réponses perdues et 11 doublons, avec comme sans idempotence. `processed_messages` n'est écrit qu'après un envoi réussi : un envoi dont la réponse se perd laisse le message non marqué, et le retry le renvoie. Avec C09, aucun scénario du banc ne montre un doublon que l'idempotence empêche. H3 est à reformuler.
 
 ### C03 : Idempotence vérifiée avant l'envoi
 

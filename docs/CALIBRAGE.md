@@ -285,6 +285,37 @@ WAL par message : A et C environ 0,25 à 0,4 Kio ; B et B×10 environ 1,3 à 1,6
 
 **À rejouer** (`SESSION=2b ./infra/phase2.sh`, 6 runs) : les 4 runs d'E04, puis les 2 runs d'E06 « réponse perdue ».
 
+### Phase 2, session 2b : rejeu d'E04 et E06 « réponse perdue » (2026-12-03)
+
+6 runs, aucun échec, banc corrigé (I33), attente de 600 s pour E04 (D53). Rapport : `results/phase2_s2b_20261203-054506/report.md`. Calibrage, pas des résultats.
+
+**E04, Redis tué 5 s à 24 req/s (tiers lent).**
+
+| | C sans persistance | C avec AOF | D sans persistance | D avec AOF |
+|---|---|---|---|---|
+| Perdus | 175 | 177 | **1** | **0** |
+| `queue.add` échoués (journal de l'API) | 175 | 177 | – | – |
+| Refus 429 | 0 | 0 | 1 472 | 1 422 |
+| Retard après la fin de la charge | 0 s | 0 s | 225 s | 225 s |
+
+**E06 « réponse perdue », 5 % (D, 2,5 req/s).**
+
+| Idempotence | Réponses perdues | Doublons |
+|---|---|---|
+| on | 11 | 11 |
+| off | 11 | 11 |
+
+**Constats.**
+1. **C : toutes les pertes sont des `queue.add()` refusés pendant la coupure** (175 et 177, exactement le nombre de perdus). Cela fait environ 7,3 s d'indisponibilité vue par l'API : 5,2 s de panne, plus la reconnexion. Aucun job déjà dans Redis n'est perdu, car à 24 req/s C traite deux fois plus vite que la charge et la file est presque vide. **Pour C, E04 ne teste donc pas la persistance**, seulement l'écriture hors transaction (C10).
+2. **D : une perte sans persistance, par le mécanisme de H2** (D17). La ligne perdue a été publiée 0,34 s avant le kill ; son job a disparu avec Redis, et la ligne reste `published` sans être reprise. Avec AOF : 0 perte. **Dans le sens de H2, mais sur un seul message** : il n'y avait qu'environ un job en attente au moment du kill. Le signal est faible.
+3. **Rattrapage lent de D** : toutes les lignes en attente finissent livrées, mais environ 225 s après la fin de la charge, à cause de la cascade de 429 (C08).
+4. **Valeurs identiques au dixième près entre runs** (rattrapage de 131,4 s pour les 4 runs E04 D, sessions 2 et 2b ; 225,3 s de retard en 2b), vérifiées à la main sur les données brutes. Elles s'expliquent par le déterminisme du banc : graine fixe du mock, seau à jetons identique, backoff **sans jitter**. 131,4 s correspond au palier de 7 échecs (1 + 2 + … + 64 = 127 s de backoff, plus l'envoi). Conséquence : en E04, la variance entre répétitions sous-estime la variance réelle (C08).
+5. **E06 « réponse perdue » : chaque réponse perdue donne un doublon, avec ou sans idempotence** (C11). Avec la variante « crash », qui donne 0 doublon (C09), **aucun scénario du banc ne montre un cas que l'idempotence de D empêche**. H3 est à reformuler (décision ouverte).
+
+**Questions ouvertes pour le point de décision 2.**
+- H3 : comment la reformuler, et faut-il un scénario où l'idempotence sert (par exemple, deux jobs du même message) ?
+- E04 : faut-il davantage de jobs en attente au moment du kill (charge plus forte, ou panne du tiers simultanée) pour un signal H2 plus solide, et pour que l'AOF soit sollicité en C ?
+
 ### Phase 3 : E08, journée de lancement
 
 **But.** Mettre au point l'expérience composite (D26) : un pic de paiements, un tiers qui ralentit puis limite le débit.
