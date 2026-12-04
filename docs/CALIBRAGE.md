@@ -320,6 +320,39 @@ WAL par message : A et C environ 0,25 à 0,4 Kio ; B et B×10 environ 1,3 à 1,6
 
 Lancée avec la graine variable (D56) et 600 s d'attente (D59), arrêtée au run 17 sur 32 : le Mac s'est mis en veille pendant les runs (C12). Les répétitions 1 et 2 ne montraient aucune perte ni doublon hors des runs touchés, mais **aucun chiffre de cette session n'est retenu** : les conditions n'étaient pas les mêmes d'un run à l'autre. Les sessions précédentes ont été vérifiées : aucune veille. À relancer avec le garde-fou D73.
 
+### Phase 2, session 3 : E07 (2026-12-04)
+
+Relancée sur secteur avec le garde-fou D73 : 32 runs, **tous valides**, aucune veille. Graine du mock = numéro de répétition (D56), attente de 600 s (D59). Rapport : `results/phase2_s3_20261204-100307/report.md`. Calibrage, pas des résultats.
+
+**À 50 % (24 et 224 req/s), 3 répétitions : aucune perte ni doublon sur les 24 runs.**
+
+| | B | B×10 | C | D |
+|---|---|---|---|---|
+| Débit livré, tiers lent (msg/s) | 5,2 | 23,8 | 24,0 | 24,0 |
+| Débit livré, tiers rapide (msg/s) | 40 | 223 | 224 | 223 |
+| Retard après la fin de la charge | 217 à 280 s | < 2 s | 0 s | < 2 s |
+| p50 de bout en bout, tiers lent | ≈ 109 s | ≈ 470 ms | ≈ 177 ms | ≈ 470 ms |
+| WAL par message | ≈ 1,6 Kio | ≈ 1,4 Kio | ≈ 0,25 Kio | ≈ 2,0 Kio |
+| Mémoire applicative max, tiers lent | ≈ 77 Mio | ≈ 295 Mio | ≈ 150 Mio | ≈ 170 Mio |
+
+**À 125 % (60 et 560 req/s), 1 répétition.**
+
+| | B | B×10 | C | D |
+|---|---|---|---|---|
+| Non livrés à la fin, lent / rapide | 157 / 6 510 | 0 / 180 | 0 / 0 | 0 / 0 |
+| Retard après la charge, lent / rapide | > 600 s / > 600 s | 118 s / 509 s | 122 s / 223 s | 221 s / 223 s |
+| Refus 429, lent / rapide | 0 / 0 | 15 006 / 140 775 | 13 859 / 132 228 | 15 635 / 143 740 |
+| Mémoire applicative max, lent / rapide | 97 / 266 Mio | 821 / **1 873 Mio** | 278 / 414 Mio | 323 / 483 Mio |
+
+Redis monte au plus à environ 60 Mio (rapide, 560 req/s), loin de la limite de 256 Mio.
+
+**Constats.**
+1. **C06 et C07 se confirment avec la limite de débit** : B tel que conçu ne suit pas la charge à 50 % (5,2 et 40 msg/s livrés), alors que B×10, C et D la suivent. À débit égal, D coûte plus de WAL que B×10, et B×10 plus de mémoire que D.
+2. **À 125 %, le tiers devient le goulot** : le seau à jetons renvoie des dizaines de milliers de 429. C et D livrent tout dans les 600 s ; B ne rattrape pas ; B×10 à 560 req/s laisse 180 messages non livrés et 654 webhooks abandonnés par k6.
+3. **B×10 à 560 req/s consomme 1 873 Mio**, au-delà du budget d'un VPS de 2 Go (D67). À vérifier dans la campagne officielle, et à garder pour l'ADR (H7 à parallélisme égal).
+4. **Variance avec la graine variable** : débit, latence p50 et p95, mémoire et WAL varient de moins d'environ 10 % entre répétitions. Le retard de B reste presque identique (217,1 / 217,7 / 217,4 s), car il dépend de la capacité de B, pas du hasard. Le **CPU** varie jusqu'à environ 80 % (D, tiers lent : 16 / 29 / 17 %), ce qui confirme D66 (rapporté sans verdict).
+5. **Bruit de l'hôte sans veille** : deux runs valides ont des à-coups. B×10 à 224 req/s (r2) a 306 webhooks abandonnés, un webhook p95 de 521 ms et 550 refus 429 ; D à 24 req/s (r2) a un webhook p95 de 110 ms et 3 abandons. Le garde-fou D73 ne les voit pas (pas de trou dans les relevés). La règle D63 (étendues séparées) protège en partie les verdicts contre ce bruit ; à garder en tête pour la campagne officielle (machine peu chargée pendant les runs).
+
 ### Phase 3 : E08, journée de lancement
 
 **But.** Mettre au point l'expérience composite (D26) : un pic de paiements, un tiers qui ralentit puis limite le débit.
