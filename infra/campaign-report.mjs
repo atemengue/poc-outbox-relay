@@ -125,6 +125,8 @@ for (const dir of dirs) {
     tail,
     throughput,
     settled: !!ev('settled'),
+    // Validité (D73) : absente pour les runs antérieurs au garde-fou.
+    valid: ctx.validity ? (ctx.validity.valid ? 'oui' : `**non** (trou ${ctx.validity.maxGapS} s)`) : '?',
     walPerMsg: wal !== null && r.created ? wal / r.created : null,
     commitsPerMsg: a && b && r.created ? (b.xact_commit - a.xact_commit) / r.created : null,
     updPerMsg: a && b && r.created ? (b.tup_updated - a.tup_updated) / r.created : null,
@@ -146,11 +148,13 @@ out.push('> Runs de **calibrage** : ces chiffres servent à fixer les seuils et 
 out.push('');
 out.push('## Livraison');
 out.push('');
-out.push('| Exp | Config | Variante | Débit (req/s) | Créés | Livrés | Perdus | Doublons | Refus 503 | Refus 429 | Rattrapage (s) | Retard après charge (s) | Débit livré (msg/s) | Rattrapé |');
-out.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+out.push('Valide (D73) : « non » si un trou de plus de `MAX_SAMPLE_GAP_S` sépare deux relevés du retard (veille du Mac, VM suspendue) ; le run est alors à refaire. « ? » : run antérieur au garde-fou.');
+out.push('');
+out.push('| Exp | Config | Variante | Débit (req/s) | Valide | Créés | Livrés | Perdus | Doublons | Refus 503 | Refus 429 | Rattrapage (s) | Retard après charge (s) | Débit livré (msg/s) | Rattrapé |');
+out.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
 for (const x of rows) {
   if (x.error) { out.push(`| ${x.dir} | ${x.error} |`); continue; }
-  out.push(`| ${x.exp} | ${x.mode} | ${x.variant || ''} | ${x.rate} | ${x.created} | ${x.delivered} | ${x.lost} | ${x.dup} | ${x.rejected} | ${x.rateLimited} | ${fmt(x.catchUp, 1)} | ${fmt(x.tail, 1)} | ${fmt(x.throughput, 1)} | ${x.settled ? 'oui' : '**non**'} |`);
+  out.push(`| ${x.exp} | ${x.mode} | ${x.variant || ''} | ${x.rate} | ${x.valid} | ${x.created} | ${x.delivered} | ${x.lost} | ${x.dup} | ${x.rejected} | ${x.rateLimited} | ${fmt(x.catchUp, 1)} | ${fmt(x.tail, 1)} | ${fmt(x.throughput, 1)} | ${x.settled ? 'oui' : '**non**'} |`);
 }
 out.push('');
 out.push('## Latence');

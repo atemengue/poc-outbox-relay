@@ -25,6 +25,12 @@
 # ATTENTION : chaque palier vide les tables et Redis.
 
 set -uo pipefail
+# Empêche la veille du Mac pendant toute la session (D73) : une veille suspend
+# la VM Docker et fausse les runs. Le script se relance sous caffeinate.
+if [[ -z ${CAFFEINATED:-} ]] && command -v caffeinate > /dev/null; then
+  export CAFFEINATED=1; exec caffeinate -dimsu "$0" "$@"
+fi
+
 cd "$(dirname "$0")/.."
 
 LEVELS=${LEVELS:-"rapide lent"}
@@ -68,6 +74,7 @@ step() {
   printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$dir" >> "$CAMPAIGN/steps.tsv"
   read -r verdict ratio <<< "$(node infra/capacity-report.mjs --held "$dir")"
   echo "   $1 $2 $3 req/s : ratio $ratio, tenu (D40) : $verdict" >&2
+  grep -q '^  INVALIDE' "$log" && echo "   $(sed -n 's/^  INVALIDE/INVALIDE/p' "$log")" >&2
   echo "$verdict"
 }
 

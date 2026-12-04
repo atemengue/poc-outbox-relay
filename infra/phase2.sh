@@ -29,6 +29,12 @@
 # ATTENTION : chaque run vide les tables et Redis.
 
 set -uo pipefail
+# Empêche la veille du Mac pendant toute la session (D73) : une veille suspend
+# la VM Docker et fausse les runs. Le script se relance sous caffeinate.
+if [[ -z ${CAFFEINATED:-} ]] && command -v caffeinate > /dev/null; then
+  export CAFFEINATED=1; exec caffeinate -dimsu "$0" "$@"
+fi
+
 cd "$(dirname "$0")/.."
 
 SESSION=${SESSION:?SESSION=1, 2, 2b ou 3}
@@ -137,7 +143,7 @@ for entry in "${RUNS[@]}"; do
   dir=$(grep -o 'results/[^ ]*' "$log" | tail -1)
   if [[ -n $dir && -f $dir/reconcile.json ]]; then
     echo "$dir" >> "$CAMPAIGN/runs.txt"
-    sed -n 's/^  Créés/   Créés/p' "$log"
+    sed -n 's/^  Créés/   Créés/p; s/^  INVALIDE/   INVALIDE/p' "$log"
   else
     echo "   ÉCHEC du run (voir $log)"
   fi

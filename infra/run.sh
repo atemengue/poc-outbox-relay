@@ -23,6 +23,9 @@
 #   MOCK_RATE_LIMIT_PER_S, MOCK_RATE_BURST, MOCK_FAIL_503_P, MOCK_ACCEPT_LOST_P
 # Suivi du retard : BACKLOG_INTERVAL_S (défaut 1) → backlog.jsonl
 # B×N : OUTBOX_WORKERS=N (défaut 1, mode outbox seulement, D38 et D39)
+# Validité (D73) : MAX_SAMPLE_GAP_S (défaut 5). Un trou plus long entre deux
+#   relevés du retard (veille du Mac, VM suspendue) marque le run INVALIDE
+#   dans summary.txt et context.json ("validity").
 # Toutes les valeurs sont des paramètres de run : volumes et durées sont à
 # calibrer, puis à figer dans docs/POC_CANVAS.md avant les runs officiels.
 #
@@ -37,6 +40,7 @@ need EXPERIMENT DELIVERY_MODE RATE DURATION SETTLE_TIMEOUT_S
 REP=${1:-1}
 export DELIVERY_MODE RATE DURATION
 export BACKLOG_INTERVAL_S=${BACKLOG_INTERVAL_S:-1}
+export MAX_SAMPLE_GAP_S=${MAX_SAMPLE_GAP_S:-5}
 # Nombre de workers B (D38, D39) : 1 = B tel que conçu, 10 = B×10.
 export OUTBOX_WORKERS=${OUTBOX_WORKERS:-1}
 [[ $OUTBOX_WORKERS =~ ^[1-9][0-9]*$ ]] || { echo "OUTBOX_WORKERS : entier >= 1 attendu" >&2; exit 2; }
@@ -104,7 +108,7 @@ node -e '
   const keys = process.argv[1].split(" ");
   const env = Object.fromEntries(keys.map((k) => [k, process.env[k] ?? null]));
   console.log(JSON.stringify({ ...JSON.parse(process.argv[2]), env }, null, 2));
-' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE E06_FAULT SAMPLE_INTERVAL_S BACKLOG_INTERVAL_S OUTBOX_WORKERS MOCK_LATENCY_P50_MS MOCK_LATENCY_P99_MS MOCK_SEED MOCK_RATE_LIMIT_PER_S MOCK_RATE_BURST MOCK_FAIL_503_P MOCK_ACCEPT_LOST_P" \
+' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE E06_FAULT SAMPLE_INTERVAL_S BACKLOG_INTERVAL_S MAX_SAMPLE_GAP_S OUTBOX_WORKERS MOCK_LATENCY_P50_MS MOCK_LATENCY_P99_MS MOCK_SEED MOCK_RATE_LIMIT_PER_S MOCK_RATE_BURST MOCK_FAIL_503_P MOCK_ACCEPT_LOST_P" \
   "$(printf '{"run_id":"%s","repetition":%s,"started_at":"%s","git_commit":"%s","git_dirty":%s,"docker":{"version":"%s","ncpu":%s,"mem_bytes":%s,"os":"%s"},"image":"%s","redis_config":{"appendonly":"%s","save":"%s"},"mock_behavior":%s}' \
     "$RUN_ID" "$REP" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git rev-parse HEAD)" "$git_dirty" \
     "$(docker version --format '{{.Server.Version}}')" "$(docker info --format '{{.NCPU}}')" \
@@ -296,6 +300,21 @@ node -e '
   const blv = bl.map(backlogOf).filter((v) => v !== null);
   const bgap = bl.length > 1 ? (bl.at(-1).t - bl[0].t) / (bl.length - 1) : null;
   out.push(`Retard : max ${blv.length ? Math.max(...blv) : "-"} message(s), ${bl.length} relevés, intervalle réel moyen ${bgap === null ? "-" : bgap.toFixed(1) + " s"} (demandé ${process.env.BACKLOG_INTERVAL_S} s)`);
+  // Validité (D73) : plus grand trou entre deux relevés du retard, de
+  // load_start à la fin. Une veille du Mac suspend la VM : délais, débit et
+  // attente de fin de run sont alors faussés, sans autre trace visible.
+  const ev = fs.readFileSync(`${dir}/events.jsonl`, "utf8").trim().split("\n").map(JSON.parse);
+  const ls = ev.find((e) => e.event === "load_start")?.t ?? ev[0].t;
+  const bt = bl.map((x) => x.t).filter((t) => t >= ls - 2);
+  let maxGap = 0, gapAt = null;
+  for (let i = 1; i < bt.length; i++) if (bt[i] - bt[i - 1] > maxGap) { maxGap = bt[i] - bt[i - 1]; gapAt = bt[i - 1]; }
+  const limit = Number(process.env.MAX_SAMPLE_GAP_S);
+  const validity = { valid: maxGap <= limit, maxGapS: Number(maxGap.toFixed(1)), gapAt, limitS: limit };
+  const ctx = JSON.parse(fs.readFileSync(`${dir}/context.json`));
+  fs.writeFileSync(`${dir}/context.json`, JSON.stringify({ ...ctx, validity }, null, 2) + "\n");
+  out.unshift(validity.valid
+    ? `Validité : oui (plus grand trou entre relevés ${validity.maxGapS} s, limite ${limit} s)`
+    : `INVALIDE : trou de ${validity.maxGapS} s entre deux relevés (limite ${limit} s) : veille ou VM suspendue ?`);
   fs.writeFileSync(`${dir}/summary.txt`, out.join("\n") + "\n");
   console.log(out.map((l) => "  " + l).join("\n"));
 ' "$RUN"

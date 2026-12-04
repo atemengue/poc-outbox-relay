@@ -748,6 +748,16 @@ Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; d
 - **Options.** H1 exclut E04 sans AOF ; H1 inclut la condition AOF ; H1 gardée telle quelle.
 - **Choix.** H1 exclut D en E04 sans persistance, qui relève de H2. L'ADR rappelle que l'invariant de D dépend de la persistance de Redis.
 
+### D73 : Garde-fou contre la veille du Mac
+
+- **Contexte.** Pendant la session 3, le Mac (sur batterie) s'est mis en veille plusieurs fois (C12) : la VM Docker est suspendue, l'horloge continue, et les runs sont faussés sans trace visible.
+- **Options.** Prévention et détection ; `caffeinate` seulement ; détection seulement.
+- **Choix.** Les deux :
+  1. `phase1-capacity.sh` et `phase2.sh` se relancent d'eux-mêmes sous `caffeinate -dimsu` ;
+  2. `run.sh` marque un run **INVALIDE** si deux relevés du retard sont séparés de plus de `MAX_SAMPLE_GAP_S` (défaut 5 s), dans `summary.txt`, `context.json` (`validity`) et le rapport de campagne. Un run invalide est à refaire.
+- **Seuil.** 5 s plutôt que les 10 s prévus d'abord (options : 3, 5 ou 10 s). Sur 157 runs sains, le plus grand trou est de 2,0 s ; les veilles de la session 3 donnent des trous de 6,0 à 564 s. À 10 s, la veille de 7 s du run 2 passait inaperçue.
+- **Limite.** `caffeinate` n'empêche pas la veille capot fermé : lancer les sessions sur secteur, capot ouvert.
+
 ---
 
 ## Choix d'implémentation
@@ -786,6 +796,7 @@ Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; d
 | I30 | B×N : `OUTBOX_WORKERS=N` dans `run.sh` (`--scale outbox-worker=N`, mode `outbox` seulement, suffixe `xN` dans le nom du run) ; dans les rapports, le CPU et la mémoire d'un service sont la **somme de ses répliques** à chaque instant. Correctif : le tableau des options `--scale` est développé par `${SCALE[@]+"${SCALE[@]}"}`, car le bash de macOS (3.2) refuse un tableau vide sous `set -u` (les runs C et D échouaient au démarrage) | Comparer le coût réel de B×10 avec D (H7) ; avant, les répliques étaient moyennées ou listées à part | `infra/run.sh`, `infra/campaign-report.mjs`, `infra/phase1-capacity.sh` |
 | I31 | Règle d'arrêt de la montée en phase 1 = **le verdict D40 lui-même** (palier non tenu), au lieu du seuil séparé `STOP_RATIO=0.9` de I29 | Avec le tiers rapide, C à 512 req/s avait un ratio de 0,906 : non tenu, mais au-dessus de 0,9. La montée a continué et l'affinage est tombé au-dessus de la capacité ; C a dû être rejoué | `infra/phase1-capacity.sh`, `infra/capacity-report.mjs --held` |
 | I33 | Chaque run repart d'un **volume Redis vide** (`docker compose rm -sf redis` puis `docker volume rm` du volume `redisdata`, avant le démarrage) ; les boucles d'échantillonnage en arrière-plan lèvent `set -e` (`set +e` dans le sous-shell) ; E06 prend `E06_FAULT=crash\|lost` (D54) | En E04, Redis rechargeait au redémarrage le `dump.rdb` d'un run précédent (1 004 clés étrangères). Le sous-shell du suivi du retard héritait de `set -e` et mourait au kill de Redis : plus aucun relevé après la panne | `infra/run.sh`, `infra/phase2.sh`, `infra/campaign-report.mjs` |
+| I34 | Validité d'un run (D73) : plus grand trou entre deux relevés de `backlog.jsonl`, de `load_start` à la fin. Une source injoignable (PostgreSQL en pause, Redis coupé) donne `null` sans trou ; seul l'arrêt du banc lui-même (veille, VM suspendue) crée un trou. Testé : processus du banc figés 12 s (`pkill -STOP`), run marqué INVALIDE (trou de 12,4 s) | Sur 157 runs sains, le plus grand trou est de 2,0 s ; les 4 runs de la session 3 touchés par une veille ont des trous de 6 à 564 s | `infra/run.sh`, `infra/campaign-report.mjs`, `infra/phase*.sh` |
 | I32 | Script de phase 2 : E02 à E06 joués au **débit nominal d'E01 avec le tiers lent** (2,5 req/s), puisque leurs scénarios d'attributs de qualité précisent « charge nominale » ; le rapport de campagne affiche le niveau de latence, la répétition, la rétention (E06) et les refus 429 | Lecture directe de `TACTIQUES_RESILIENCE.md` ; à remettre en cause pour E04 si la file reste vide au moment du kill (C05) | `infra/phase2.sh`, `infra/campaign-report.mjs` |
 
 ## Constats
@@ -837,6 +848,12 @@ Session 2b : 175 pertes sans persistance, 177 avec AOF, et exactement autant de 
 ### C11 : L'idempotence de D ne couvre pas les réponses perdues (E06, session 2b)
 
 Avec 5 % de réponses perdues : 11 réponses perdues et 11 doublons, avec comme sans idempotence. `processed_messages` n'est écrit qu'après un envoi réussi : un envoi dont la réponse se perd laisse le message non marqué, et le retry le renvoie. Avec C09, aucun scénario du banc ne montre un doublon que l'idempotence empêche. H3 est à reformuler.
+
+### C12 : Une veille du Mac fausse un run sans trace visible (session 3)
+
+Le 2026-12-03, la session 3 tournait sur batterie : le Mac s'est mis en veille (« Idle Sleep », `pmset -g log`) à six reprises, de 3 s à 11,5 min. Quatre runs sont touchés : B à 224 req/s (r2) a livré 2 639 messages la première minute, 1 085 la deuxième, puis plus rien pendant 8 minutes, d'où 9 241 « non livrés » ; C à 224 req/s (r2) montre 2 doublons et un délai maximal de 75 s, sans doute des timeouts de l'appel au tiers provoqués par la veille. Session arrêtée au run 17 ; à refaire entièrement.
+
+**Sessions précédentes.** Le recoupement du journal `pmset` (27 novembre au 3 décembre) avec les 132 runs de la phase 1 et des sessions 1, 2 et 2b ne montre **aucune** veille pendant une charge ou une attente : leurs résultats restent valables. Garde-fou : D73.
 
 ### C03 : Idempotence vérifiée avant l'envoi
 

@@ -316,6 +316,10 @@ WAL par message : A et C environ 0,25 à 0,4 Kio ; B et B×10 environ 1,3 à 1,6
 - H3 : comment la reformuler, et faut-il un scénario où l'idempotence sert (par exemple, deux jobs du même message) ?
 - E04 : faut-il davantage de jobs en attente au moment du kill (charge plus forte, ou panne du tiers simultanée) pour un signal H2 plus solide, et pour que l'AOF soit sollicité en C ?
 
+### Phase 2, session 3 : E07 (2026-12-03, interrompue)
+
+Lancée avec la graine variable (D56) et 600 s d'attente (D59), arrêtée au run 17 sur 32 : le Mac s'est mis en veille pendant les runs (C12). Les répétitions 1 et 2 ne montraient aucune perte ni doublon hors des runs touchés, mais **aucun chiffre de cette session n'est retenu** : les conditions n'étaient pas les mêmes d'un run à l'autre. Les sessions précédentes ont été vérifiées : aucune veille. À relancer avec le garde-fou D73.
+
 ### Phase 3 : E08, journée de lancement
 
 **But.** Mettre au point l'expérience composite (D26) : un pic de paiements, un tiers qui ralentit puis limite le débit.
