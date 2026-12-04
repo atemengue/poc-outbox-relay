@@ -799,6 +799,21 @@ Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; d
 - **Options.** Tableau descriptif des signaux par config, grille inchangée ; 7ᵉ critère dans la grille H8 ; nouvelle hypothèse (« D détecte sa propre perte »).
 - **Choix.** Tableau descriptif dans le canvas (§ 8 bis), repris dans l'ADR. La grille H8 (D70) et son seuil ne changent pas.
 
+### D81 : Application des critères figés (précisions, sans changer le canvas)
+
+- **Contexte.** En écrivant le script d'analyse officiel, quatre points du canvas demandaient une interprétation. Tranchés après la session 1 officielle ; aucun ne change un verdict déjà calculable à ce moment (H4 : écart de 22 % rapporté à B, 29 % rapporté à D, au-dessus de 10 % dans les deux cas ; H5 n'utilise pas D63).
+- **Choix.**
+  1. **D63** : l'écart de 10 % est rapporté à la moyenne de la **référence** Y (« X fait mieux que Y »). Option écartée : rapporter à la plus grande moyenne.
+  2. **Mémoire (H7)** : Redis est compté **pour C et D seulement**, qui l'utilisent. Option écartée : le compter partout (B paierait un composant qu'il n'a pas).
+  3. **Agrégation de H6 et H7** : H6a confirmée seulement si D fait mieux que B dans les 4 combinaisons ; H6b confirmée si D ne fait mieux que B×10 dans aucune ; H7 réfutée dès qu'une combinaison montre D pas plus coûteux que B ni en mémoire ni en WAL. Options écartées : majorité des combinaisons ; verdict par combinaison seulement.
+  4. **H2** : jugée sur l'ensemble des répétitions (réfutée si un run AOF perd, ou si aucune perte n'apparaît sur l'ensemble des runs sans persistance qui avaient des jobs au kill). Option écartée : run par run.
+
+### D82 : Critères de jugement de la grille H8
+
+- **Critère 3 (modes de panne propres).** Options : compter les pannes d'un composant que la config ajoute (B 0, C 1, D 3) ; ou seulement celles qui causent une perte (B 0, C 1, D 1). **Choix** : la première.
+- **Critère 6 (réglages d'exploitation).** Options : B 2, C 3, D 4 (dont « rejouer les failed ») ; ou sans cette action commune (B 1, C 2, D 3). **Choix** : la première.
+- Décompte complet : `docs/GRILLE_COMPLEXITE.md`. H8 confirmée (6 sur 6) ; le verdict ne dépend pas de ces deux choix.
+
 ### D76 : Gel du protocole
 
 `docs/POC_CANVAS.md` est écrit le 2026-12-04. Il est figé (commit) le 2026-12-04, **après l'observabilité** (D77 à D80) et avant le premier run officiel, avec le lanceur `infra/campaign.sh` (I38) ; les suppositions A1 à A9 sont validées à ce moment. Il n'est plus modifié pendant la campagne ; un écart découvert en cours de route devient un constat et est discuté dans l'ADR.
@@ -846,6 +861,7 @@ Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; d
 | I36 | Prometheus `v3.1.0` et Grafana `11.5.2` dans Compose, profil `observability` (ports hôtes 9090 et 3001, réglables par `PROMETHEUS_PORT` et `GRAFANA_PORT`). Collecte toutes les 5 s ; cibles découvertes par le DNS de Compose (`dns_sd_configs`), donc les 10 répliques de B×10 aussi. Grafana : accès anonyme en lecture, source de données et **un seul tableau de bord commun** provisionnés depuis `infra/observability/` (« POC Outbox : livraison du courriel », 21 panneaux : alertes de l'exploitant, flux, latences, ressources, vue du tiers). Rétention Prometheus 2 jours | Un tableau commun plutôt qu'un par config : un panneau vide (« pas dans cette config ») montre directement ce qu'une config ne permet pas de voir, A en tête (D78). Testé avec D : 4 cibles `up`, requêtes des panneaux non vides, tableau chargé | `docker-compose.yml`, `infra/observability/` |
 | I37 | `run.sh` arrête Prometheus, Grafana et Adminer au début du run, sauf `KEEP_OBSERVABILITY=1` (démonstration), et les exclut toujours de `stats.jsonl` (comme k6) ; la valeur est notée dans `context.json` | Les outils hors mesures ne doivent ni peser sur la VM pendant un run officiel, ni apparaître dans les ressources. Testé dans les deux cas : 6 conteneurs échantillonnés (api, workers, mock, PostgreSQL, Redis) | `infra/run.sh` |
 | I38 | Lanceur de la campagne officielle `infra/campaign.sh` (`SESSION=1..4`, `DRY_RUN=1`) : 132 runs du canvas, groupés par répétition ; refuse de démarrer si le canvas n'est pas commité ou si le dépôt a des modifications suivies ; refait un run invalide (D73) deux fois au plus ; `campaign.json` note le commit des runs et celui du canvas ; résultats dans `results/official_s<N>_<date>/` | Tous les runs officiels sur un même commit, protocole figé ; pas de run invalide dans l'analyse | `infra/campaign.sh` |
+| I39 | Analyse officielle `infra/official-analysis.mjs <runs.txt>...` : verdict de chaque hypothèse selon le canvas et D81 (règle D63, seuils D67, p50/p95 sur les 3 répétitions réunies, débit livré sur la seconde moitié de la charge, jobs dans Redis au kill d'après le dernier relevé avant la panne, mémoire = maximum dans le temps de la somme des conteneurs) ; « en attente » si les données manquent ; signale les runs invalides et les runs non rattrapés d'E02, E03, E05, E06. H8 (grille) est comptée à part | Les verdicts sortent d'un calcul écrit avant de voir les résultats des sessions 2 à 4 | `infra/official-analysis.mjs` |
 | I32 | Script de phase 2 : E02 à E06 joués au **débit nominal d'E01 avec le tiers lent** (2,5 req/s), puisque leurs scénarios d'attributs de qualité précisent « charge nominale » ; le rapport de campagne affiche le niveau de latence, la répétition, la rétention (E06) et les refus 429 | Lecture directe de `TACTIQUES_RESILIENCE.md` ; à remettre en cause pour E04 si la file reste vide au moment du kill (C05) | `infra/phase2.sh`, `infra/campaign-report.mjs` |
 
 ## Constats

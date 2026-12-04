@@ -10,6 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Tactiques de résilience et scénarios d'attributs de qualité E01 à E07 : `docs/TACTIQUES_RESILIENCE.md`.
 - Calibrage (bilan de la première campagne, recalibrage en trois phases, ce qu'il faut livrer au gel) : `docs/CALIBRAGE.md`.
 - Scénario de motivation (« journée de lancement » : accès au cours, pic, tiers lent qui limite le débit) : `docs/SCENARIO_MOTIVATION.md`.
+- Grille de complexité H8, décompte : `docs/GRILLE_COMPLEXITE.md`.
 - **Protocole figé de la campagne officielle (ne plus modifier) : `docs/POC_CANVAS.md`.** Brouillon de travail : `docs/HYPOTHESES_ASSUMPTIONS.md`.
 - Invariants à préserver (dont l'invariant non négociable : aucun paiement commité ne perd son courriel sans trace) : `docs/INVARIANTS.md`.
 - Registre des décisions de conception (avec les options écartées) : `docs/DECISIONS_DE_CONCEPTION.md`. Toute nouvelle décision ou tout nouveau choix d'implémentation y est ajouté.
@@ -92,6 +93,7 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
 - `SESSION=1|2|2b|3 ./infra/phase2.sh` : recalibrage, phase 2 (1 : E01 et E02, 45 runs ; 2 : E03 à E06, 15 runs ; 2b : rejeu d'E04 et E06 « réponse perdue », 6 runs ; 3 : E07, 32 runs). `DRY_RUN=1` liste les runs. Produit `results/phase2_s<N>_<date>/report.md`. **Vide les tables et Redis.**
 - Les scripts de session (`phase1-capacity.sh`, `phase2.sh`) se relancent sous `caffeinate` (pas de veille du Mac) ; lancer quand même sur secteur, capot ouvert. Un run dont deux relevés du retard sont séparés de plus de `MAX_SAMPLE_GAP_S` (défaut 5 s) est marqué **INVALIDE** et doit être refait (D73).
 - `SESSION=1|2|3|4 ./infra/campaign.sh` : **campagne officielle** (132 runs, protocole de `docs/POC_CANVAS.md`). Refuse de démarrer si le canvas n'est pas commité ou si le dépôt a des modifications locales. `DRY_RUN=1` liste les runs. Produit `results/official_s<N>_<date>/`. **Vide les tables et Redis.**
+- `node infra/official-analysis.mjs results/official_s*/runs.txt > analyse.md` : verdicts des hypothèses selon le canvas figé et D81 (I39).
 - `./infra/check-step1.sh` : vérifie la stack (healthy, limites, schéma, config Redis, ports hôtes). Sortie non nulle en cas d'échec.
 - `COMPOSE_PROFILES=$DELIVERY_MODE,observability docker compose up -d` : ajoute Prometheus (http://localhost:9090) et Grafana (http://localhost:3001, tableau « POC Outbox : livraison du courriel », accès anonyme). Hors mesures : les arrêter pendant les runs (`docker compose stop prometheus grafana`).
 - `docker compose --profile tools up -d` : ajoute Adminer (http://localhost:8080, serveur `postgres`, `poc`/`poc`/`poc`). Hors mesures : l'arrêter pendant les runs (`docker compose stop adminer`).
