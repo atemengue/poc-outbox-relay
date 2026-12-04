@@ -77,7 +77,7 @@ Critères **comptables, sans pondération**, fixés avant les mesures. Chacun se
 
 ## 6. À trancher ou à améliorer
 
-- [ ] Valider, reformuler, ajouter ou retirer les suppositions A1 à A9.
+- [x] Valider, reformuler, ajouter ou retirer les suppositions A1 à A9 (validées au gel, D76).
 - [ ] Valider, reformuler, ajouter ou retirer les hypothèses H1 à H8 (H3 et H6 reformulées : D68, D69).
 - [x] Faire une campagne de calibrage, puis fixer les seuils « à calibrer » (D63 à D67).
 - [x] Fixer les paramètres des expériences : débit, durée, moment et durée des pannes, nombre de répétitions (D55 à D62).
