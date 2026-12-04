@@ -374,11 +374,13 @@ Redis monte au plus à environ 60 Mio (rapide, 560 req/s), loin de la limite de 
 - [x] les capacités mesurées (phase 1 terminée) : tiers lent B 5, B×10 48, C 48, D 48 ; tiers rapide B 32, B×10 448, C 448, D 448 ;
 - [x] les débits d'E01 et d'E07 (D41, D42) ; le pic d'E08 reste à fixer (phase 3) ;
 - [x] les paramètres du seau à jetons (D43) ;
-- [ ] les durées, moments de panne et délais de rattrapage de chaque expérience ;
-- [ ] les seuils et les marges de réfutation de chaque hypothèse ;
-- [ ] le nombre de répétitions officielles ;
-- [ ] le contenu d'E08 ;
-- [ ] les décisions encore ouvertes qui touchent les runs : E04, E06, disjoncteur, contraintes de schéma.
+- [x] les durées, moments de panne et délais de rattrapage de chaque expérience (D60, D53, D59) ;
+- [x] les seuils et les marges de réfutation de chaque hypothèse (D63 à D67, D74) ;
+- [x] le nombre de répétitions officielles (D57, D75) ;
+- [x] le contenu d'E08 : hors campagne, reporté (D55) ;
+- [x] les décisions encore ouvertes qui touchent les runs : E04 (D62), E06 (D61), disjoncteur et contraintes de schéma (D71).
+
+**Gel fait le 2026-12-04 : `POC_CANVAS.md` (D76).**
 
 ## 5. Outillage à prévoir
 

@@ -8,6 +8,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { CONFIRMATION_EMAIL, confirmationPayload, type DeliveryStrategy } from '../domain/payment.js';
+import { queueAddFailures } from '../metrics.js';
 import { openMailQueue, mailJobOptions, type MailJobData, type MailQueueHandle } from '../queue.js';
 
 let handle: MailQueueHandle | undefined;
@@ -17,6 +18,7 @@ export const bullmq: DeliveryStrategy = {
   // enableOfflineQueue = false, une connexion encore en cours d'ouverture
   // ferait échouer l'initialisation de BullMQ, et tous les add() suivants.
   async start() {
+    queueAddFailures(); // exposée à 0 dès le démarrage (C seulement)
     handle = await openMailQueue('api');
   },
 
@@ -37,6 +39,7 @@ export const bullmq: DeliveryStrategy = {
       if (!handle) throw new Error('file non initialisée (start() non appelé)');
       await handle.queue.add(CONFIRMATION_EMAIL, data, mailJobOptions());
     } catch (err) {
+      queueAddFailures().inc();
       console.error(`[api] queue.add échoué, courriel perdu (paiement ${payment.id}) :`, (err as Error).message);
     }
   },

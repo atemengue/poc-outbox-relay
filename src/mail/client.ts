@@ -15,6 +15,8 @@ export interface MailMessage {
 export class MailError extends Error {
   constructor(
     message: string,
+    /** Nature de l'échec (sert aux métriques, D77). */
+    readonly reason: 'http' | 'timeout' | 'network',
     /** Code HTTP reçu, absent pour une erreur réseau ou un timeout. */
     readonly status?: number,
   ) {
@@ -37,9 +39,10 @@ export async function sendMail(message: MailMessage): Promise<void> {
       timedOut
         ? `timeout après ${config.mailTimeoutMs} ms`
         : `erreur réseau : ${err instanceof Error ? err.message : String(err)}`,
+      timedOut ? 'timeout' : 'network',
     );
   }
   // Vider le body pour libérer la connexion (keep-alive).
   await res.arrayBuffer().catch(() => {});
-  if (!res.ok) throw new MailError(`HTTP ${res.status}`, res.status);
+  if (!res.ok) throw new MailError(`HTTP ${res.status}`, 'http', res.status);
 }

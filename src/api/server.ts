@@ -10,6 +10,7 @@ import { getDeliveryStrategy } from '../delivery/index.js';
 import { FAULT_AFTER_COMMIT, parsePayment, recordPayment, ValidationError } from '../domain/payment.js';
 import { registerFault } from '../fault.js';
 import { HttpError, readJson, sendJson } from '../http.js';
+import { handleMetrics, initMetrics, webhookDuration, webhookRequests } from '../metrics.js';
 
 const PG_UNIQUE_VIOLATION = '23505';
 
@@ -18,9 +19,20 @@ export async function startApi(): Promise<void> {
   const delivery = getDeliveryStrategy(config.deliveryMode);
   await delivery.start?.();
   registerFault(FAULT_AFTER_COMMIT, 'FAULT_API_CRASH_AFTER_COMMIT');
+  initMetrics('api');
+  webhookRequests();
+  webhookDuration();
 
   const server = createServer((req, res) => {
     const route = `${req.method} ${(req.url ?? '/').split('?')[0]}`;
+    if (handleMetrics(req, res)) return;
+    if (route === 'POST /webhooks/payment') {
+      const end = webhookDuration().startTimer();
+      res.once('finish', () => {
+        end();
+        webhookRequests().inc({ status: String(res.statusCode) });
+      });
+    }
 
     (async () => {
       if (route === 'GET /health') return sendJson(res, 200, { status: 'ok' });

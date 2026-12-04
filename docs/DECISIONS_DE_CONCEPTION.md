@@ -758,6 +758,40 @@ Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; d
 - **Seuil.** 5 s plutôt que les 10 s prévus d'abord (options : 3, 5 ou 10 s). Sur 157 runs sains, le plus grand trou est de 2,0 s ; les veilles de la session 3 donnent des trous de 6,0 à 564 s. À 10 s, la veille de 7 s du run 2 passait inaperçue.
 - **Limite.** `caffeinate` n'empêche pas la veille capot fermé : lancer les sessions sur secteur, capot ouvert.
 
+### D74 : Critère de H5 (latence nominale)
+
+- **Options.** Surcoût de p50 sur C entre 0,5 et 2 fois le polling ; simple seuil métier ; surcoût ≤ polling + latence du tiers.
+- **Choix.** H5 confirmée si le surcoût de p50 de B et de D par rapport à C est compris entre 250 et 1 000 ms, aux deux niveaux de latence. C sert de référence sans polling.
+
+### D75 : Trois répétitions aussi pour E07 à 125 %
+
+- **Options.** 3 répétitions partout ; 1 répétition à 125 % (comme D50 en calibrage).
+- **Choix.** 3 répétitions partout, pour que la règle D63 s'applique aussi à 125 %. Campagne officielle : 132 runs, environ 6 h.
+
+### D77 : Observabilité (révise D21)
+
+- **Contexte.** D21 mesurait tout de l'extérieur, sans code applicatif. On ajoute l'observabilité avant la campagne officielle, puisqu'elle change le code mesuré.
+- **Options.**
+  - Objectif : tactique d'architecture, mesure plus fine, visualisation.
+  - Outils : `prom-client` + Prometheus + Grafana ; `prom-client` seul ; journaux structurés.
+  - Pendant les runs officiels : active partout ; désactivée ; active avec Prometheus qui collecte.
+  - Canvas : figé après l'observabilité ; ou figé avant.
+- **Choix.**
+  - **Tactique d'architecture et visualisation** : ce qu'un développeur seul surveillerait en production (retard de l'outbox, lignes `published` orphelines, `failed`, file BullMQ, refus du tiers), et des tableaux de bord. Les verdicts restent calculés par le banc.
+  - **`prom-client` + Prometheus + Grafana**, en trois étapes : `/metrics` dans chaque processus ; Prometheus et Grafana dans Compose (profil à part) ; intégration au banc.
+  - **Active et identique dans toutes les configs pendant la campagne** : `/metrics` existe partout, son coût est inclus ; Prometheus et Grafana sont arrêtés pendant les runs (comme Adminer).
+  - **Canvas figé après** l'observabilité.
+
+### D78 : A sans métrique d'envoi
+
+- **Contexte.** A perd son courriel « sans trace » par conception ; le client d'envoi est commun aux 4 configs.
+- **Options.** Instrumenter les envois là où B, C et D les gèrent (workers) ; ou instrumenter le client commun (A gagne un compteur de ses échecs).
+- **Choix.** Les envois sont instrumentés dans les workers seulement (`sendMailObserved`). A n'expose que les métriques génériques (Node, webhooks) : sa faiblesse reste intacte. C expose `poc_queue_add_failures_total`, qui double le message de journal déjà existant.
+
+### D76 : Gel du protocole
+
+`docs/POC_CANVAS.md` est écrit le 2026-12-04. Il sera figé (commit) **après l'observabilité** (D77), qui change le code mesuré, et avant le premier run officiel. Il n'est plus modifié pendant la campagne ; un écart découvert en cours de route devient un constat et est discuté dans l'ADR.
+
 ---
 
 ## Choix d'implémentation
@@ -797,6 +831,7 @@ Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; d
 | I31 | Règle d'arrêt de la montée en phase 1 = **le verdict D40 lui-même** (palier non tenu), au lieu du seuil séparé `STOP_RATIO=0.9` de I29 | Avec le tiers rapide, C à 512 req/s avait un ratio de 0,906 : non tenu, mais au-dessus de 0,9. La montée a continué et l'affinage est tombé au-dessus de la capacité ; C a dû être rejoué | `infra/phase1-capacity.sh`, `infra/capacity-report.mjs --held` |
 | I33 | Chaque run repart d'un **volume Redis vide** (`docker compose rm -sf redis` puis `docker volume rm` du volume `redisdata`, avant le démarrage) ; les boucles d'échantillonnage en arrière-plan lèvent `set -e` (`set +e` dans le sous-shell) ; E06 prend `E06_FAULT=crash\|lost` (D54) | En E04, Redis rechargeait au redémarrage le `dump.rdb` d'un run précédent (1 004 clés étrangères). Le sous-shell du suivi du retard héritait de `set -e` et mourait au kill de Redis : plus aucun relevé après la panne | `infra/run.sh`, `infra/phase2.sh`, `infra/campaign-report.mjs` |
 | I34 | Validité d'un run (D73) : plus grand trou entre deux relevés de `backlog.jsonl`, de `load_start` à la fin. Une source injoignable (PostgreSQL en pause, Redis coupé) donne `null` sans trou ; seul l'arrêt du banc lui-même (veille, VM suspendue) crée un trou. Testé : processus du banc figés 12 s (`pkill -STOP`), run marqué INVALIDE (trou de 12,4 s) | Sur 157 runs sains, le plus grand trou est de 2,0 s ; les 4 runs de la session 3 touchés par une veille ont des trous de 6 à 564 s | `infra/run.sh`, `infra/campaign-report.mjs`, `infra/phase*.sh` |
+| I35 | Métriques (D77) : `src/metrics.ts` (registre, `/metrics`, compteurs et histogrammes créés **à la première utilisation** pour que chaque processus n'expose que les siens) et `src/metrics-sources.ts` (jauges lues dans PostgreSQL et Redis **au moment de la collecte** : sans Prometheus, elles ne coûtent rien). API et mock : `/metrics` sur leur port ; workers et relay : serveur dédié sur `METRICS_PORT` (défaut 9464). Étiquette `role` sur toutes les séries. Lignes orphelines de D : au plus les 1000 plus anciennes `published`, `EXISTS` de leur clé de job (connexion Redis dédiée), puis relecture du statut. `MailError` porte la nature de l'échec (`http`, `timeout`, `network`) | Comparer ce que chaque config permet de voir ; ne pas payer de requêtes quand personne ne collecte. Testé : D, 12 jobs publiés, Redis tué sans persistance → `poc_outbox_published_without_job` = 12 | `src/metrics*.ts`, workers, relay, API, mock |
 | I32 | Script de phase 2 : E02 à E06 joués au **débit nominal d'E01 avec le tiers lent** (2,5 req/s), puisque leurs scénarios d'attributs de qualité précisent « charge nominale » ; le rapport de campagne affiche le niveau de latence, la répétition, la rétention (E06) et les refus 429 | Lecture directe de `TACTIQUES_RESILIENCE.md` ; à remettre en cause pour E04 si la file reste vide au moment du kill (C05) | `infra/phase2.sh`, `infra/campaign-report.mjs` |
 
 ## Constats

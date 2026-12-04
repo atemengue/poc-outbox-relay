@@ -20,7 +20,8 @@
 import type pg from 'pg';
 import { config } from '../config.js';
 import { closeDb, withTransaction } from '../db.js';
-import { sendMail } from '../mail/client.js';
+import { initMetrics, initSendMetrics, sendMailObserved, startMetricsServer } from '../metrics.js';
+import { registerOutboxGauges } from '../metrics-sources.js';
 import { backoffDelayMs, isExhausted } from './retry.js';
 
 interface OutboxRow {
@@ -40,7 +41,7 @@ export interface BatchResult {
 
 async function processRow(client: pg.PoolClient, row: OutboxRow, result: BatchResult): Promise<void> {
   try {
-    await sendMail({
+    await sendMailObserved({
       messageId: row.id,
       paymentId: row.aggregate_id,
       type: row.type,
@@ -95,6 +96,11 @@ export async function startOutboxWorker(): Promise<void> {
     throw new Error(`ROLE=outbox-worker ne sert qu'en DELIVERY_MODE=outbox (actuel : ${config.deliveryMode})`);
   }
 
+  initMetrics('outbox-worker');
+  initSendMetrics();
+  registerOutboxGauges();
+  const stopMetrics = startMetricsServer(config.metricsPort, 'outbox-worker');
+
   let stopping = false;
   const stop = () => {
     stopping = true;
@@ -123,5 +129,6 @@ export async function startOutboxWorker(): Promise<void> {
   }
 
   console.log('[outbox-worker] arrêt');
+  await stopMetrics();
   await closeDb();
 }

@@ -1,6 +1,6 @@
 # Hypothèses, suppositions et mesures de succès
 
-> **Statut : brouillon, à améliorer.** Rien ici n'est encore validé. Les seuils notés « à calibrer » seront fixés après une campagne de calibrage, puis **figés dans `docs/POC_CANVAS.md` avant le premier run officiel**.
+> **Statut : brouillon de travail.** La version figée, qui fait foi pour la campagne officielle, est `docs/POC_CANVAS.md` (D76, 2026-12-04).
 
 Ce document distingue trois choses :
 
@@ -35,7 +35,7 @@ Ce document distingue trois choses :
 | H2 | **Faille de D.** Sans persistance Redis, D perd les jobs `published` présents dans Redis au moment du kill ; avec AOF, il n'en perd aucun (D17, D24) | E04 (D, avec des jobs en attente au moment du kill, voir C05) | 0 perte sans AOF avec une file non vide, ou des pertes avec AOF |
 | H3 | **Doublons : limite du « au moins une fois ».** En D, un crash du relay entre l'enqueue et le marquage ne produit pas de doublon. Les doublons viennent des réponses perdues du tiers : au plus un par réponse perdue, et l'idempotence ne les réduit pas. *Reformulée après le calibrage (C09, C11, D68).* | E06 (crash et réponse perdue, idempotence on/off, D61) | Un doublon après un crash du relay ; plus d'un doublon par réponse perdue ; ou l'idempotence réduit les doublons selon D63 |
 | H4 | **Rattrapage.** Après une panne, D vide le retard plus vite que B, grâce à l'envoi en parallèle (D13) | E02, E05 | B rattrape aussi vite ou plus vite que D |
-| H5 | **Latence nominale.** Sans panne, B et D ajoutent une latence de l'ordre de l'intervalle de polling ; A et C restent quasi instantanés | E01 | La latence de B ou D est sans rapport avec l'intervalle de polling |
+| H5 | **Latence nominale.** Sans panne, B et D ajoutent à la latence de C un surcoût de l'ordre de l'intervalle de polling (500 ms) | E01 | Le surcoût de p50 de B ou D par rapport à C sort de [250 ms ; 1 000 ms] (D74) |
 | H6 | **Charge élevée, deux volets.** H6a : D tient un débit de livraison plus élevé que B tel que conçu (1 worker). H6b : à parallélisme égal, D ne tient **pas** un débit plus élevé que B×10. Le gain de D vient du parallélisme (C06, C07). *Reformulée après le calibrage (D69).* Comparaisons selon D63, aux deux niveaux de latence | E07 | H6a : B fait aussi bien ou mieux que D. H6b : D fait mieux que B×10 selon D63 |
 | H7 | **Coût en ressources.** D consomme plus que B : un processus de plus, Redis, et plus d'écritures PostgreSQL (une mise à jour `published` en plus par message) | E01, E07 | Le coût de D est inférieur ou égal à celui de B |
 | H8 | **Complexité.** D est plus complexe que B : il dépasse B sur la majorité des critères de la grille (section 5, D70) | Grille de complexité | D dépasse B sur 3 critères ou moins, sur 6 |
@@ -84,6 +84,6 @@ Critères **comptables, sans pondération**, fixés avant les mesures. Chacun se
 - [x] Définir la grille de complexité : critères comptables, sans pondération (D70).
 - [x] Décider comment jouer E04 pour tester H2 : à 24 req/s avec le tiers lent (D52).
 - [x] Décider comment jouer E06 : les deux variantes (D45).
-- [ ] Reporter la version figée dans `docs/POC_CANVAS.md`.
+- [x] Reporter la version figée dans `docs/POC_CANVAS.md` (D76).
 
 **Mis de côté (à reprendre plus tard).** Le « courriel fantôme » : le courriel part, mais le paiement échoue. L'outbox protège déjà du cas « envoi avant commit ». Le cas réaliste est une annulation après coup (remboursement, contestation). Il demande une compensation (courriel d'annulation, révocation de l'accès) et pose la question de l'ordre des messages : le parallélisme de D ne le garantit pas. Niveaux envisagés : récit seulement, mesure légère des inversions d'ordre, ou complet avec un worker qui relit l'état du paiement.

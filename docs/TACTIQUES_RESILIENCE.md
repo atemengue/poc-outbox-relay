@@ -13,7 +13,7 @@ Les tactiques suivent le catalogue des tactiques de disponibilité de Bass, Clem
 | **Timeout** | `MAIL_TIMEOUT_MS` sur l'appel au tiers | toutes | D06, `src/mail/client.ts` |
 | **Détection d'exception** | `MailError` sur un 503, une erreur réseau ou un timeout | toutes | `src/mail/client.ts` |
 | **Ping/echo, surveillance** | Healthchecks Compose (`/health`, `pg_isready`, `redis-cli ping`) | infra | I17, `docker-compose.yml` |
-| **Surveillance d'état** | La réconciliation compare ce qui devait partir et ce qui est arrivé. En production, ce serait une alerte sur le retard de l'outbox | banc | `src/analysis/reconcile.ts` |
+| **Surveillance d'état** | La réconciliation compare ce qui devait partir et ce qui est arrivé (banc). Côté système, des métriques Prometheus (D77) : âge de la plus vieille ligne `pending`, lignes `published` dont le job a disparu de Redis (faille H2), lignes `failed`, jobs BullMQ par état, envois au tiers par résultat. A n'en a aucune (D78) | banc ; B, C, D | `src/analysis/reconcile.ts`, `src/metrics*.ts` |
 
 ### Prévenir les pannes
 

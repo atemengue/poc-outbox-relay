@@ -49,6 +49,8 @@ export interface Config {
   apiPort: number;
   /** Port HTTP du mock-mail, déduit de MAIL_URL pour éviter deux sources. */
   mockMailPort: number;
+  /** Port de GET /metrics des workers et du relay (METRICS_PORT, défaut 9464, D77). */
+  metricsPort: number;
 }
 
 function required(name: string): string {
@@ -122,6 +124,7 @@ function load(): Config {
     idempotency: oneOf('IDEMPOTENCY', ['on', 'off'] as const) === 'on',
     apiPort: port('PORT', required('PORT')),
     mockMailPort: port('MAIL_URL', mailUrl.port || (mailUrl.protocol === 'https:' ? '443' : '80')),
+    metricsPort: port('METRICS_PORT', process.env.METRICS_PORT?.trim() || '9464'),
   };
 }
 

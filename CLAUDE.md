@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Tactiques de résilience et scénarios d'attributs de qualité E01 à E07 : `docs/TACTIQUES_RESILIENCE.md`.
 - Calibrage (bilan de la première campagne, recalibrage en trois phases, ce qu'il faut livrer au gel) : `docs/CALIBRAGE.md`.
 - Scénario de motivation (« journée de lancement » : accès au cours, pic, tiers lent qui limite le débit) : `docs/SCENARIO_MOTIVATION.md`.
-- Hypothèses, suppositions et mesures de succès (brouillon, à figer dans `POC_CANVAS.md`) : `docs/HYPOTHESES_ASSUMPTIONS.md`.
+- **Protocole figé de la campagne officielle (ne plus modifier) : `docs/POC_CANVAS.md`.** Brouillon de travail : `docs/HYPOTHESES_ASSUMPTIONS.md`.
 - Invariants à préserver (dont l'invariant non négociable : aucun paiement commité ne perd son courriel sans trace) : `docs/INVARIANTS.md`.
 - Registre des décisions de conception (avec les options écartées) : `docs/DECISIONS_DE_CONCEPTION.md`. Toute nouvelle décision ou tout nouveau choix d'implémentation y est ajouté.
 - Inspecte d'abord le dépôt. Ce fichier décrit la cible, pas forcément ce qui existe déjà (voir « État actuel »).
@@ -32,6 +32,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Config D : `src/delivery/outbox-relay-bullmq.ts` (comme B côté API), `src/relay/relay.ts`, idempotence et marquage de l'outbox dans `src/worker/bull-worker.ts`.
 - Conteneurs : `Dockerfile` (multi-étapes, JS précompilé), `tsconfig.build.json`, `.dockerignore`, services applicatifs et profils dans `docker-compose.yml`.
 - Scripts de preuve : `infra/check-step{1,3,4,5,6}.sh` (pilotent les conteneurs)
+- Observabilité (D77, étape 1 sur 3 faite) : `src/metrics.ts` et `src/metrics-sources.ts` (`prom-client`). `GET /metrics` sur l'API (3000) et le mock (4000) ; workers et relay sur `METRICS_PORT` (défaut 9464, sans port hôte : `docker compose exec relay wget -qO- 127.0.0.1:9464/metrics`). A n'a pas de métrique d'envoi (D78). Restent Prometheus et Grafana, puis l'intégration au banc.
 - Runs d'expérience : `infra/run.sh` (charge k6, panne programmée, échantillonnage, collecte dans `results/<run>/`), `load/webhook.js`, `src/fault.ts` (pannes E03 et E06 armées par SIGUSR2), fonctions communes dans `infra/lib.sh`.
 
 Architecture de la livraison : `recordPayment()` (domain) écrit `payments` dans une transaction et appelle une `DeliveryStrategy` à deux points d'extension, `inTransaction(client, payment)` (B, D : insert outbox) et `afterCommit(payment)` (A : appel direct ; C : `queue.add`), plus `start()`/`stop()` facultatifs appelés par l'API au démarrage et à l'arrêt (C : ouvrir la connexion Redis). Une nouvelle config = une nouvelle stratégie dans `src/delivery/`, enregistrée dans `getDeliveryStrategy()`.
@@ -261,7 +262,7 @@ Par run : messages créés, livrés, perdus, dupliqués ; délai de bout en bout
 
 Toutes les expériences tournent avec un tiers réaliste (D27) : latence log-normale à 2 niveaux (D28), limite de débit par seau à jetons, 429 traité comme un échec (D29), échecs aléatoires à 0 par défaut (D30). Réglé par les variables `MOCK_*` (voir `.env.example`, tout à 0 = mock instantané) ou à chaud par `POST /admin/behavior`. Niveaux de latence retenus : rapide p50 15 / p99 100 ms, lent p50 170 / p99 450 ms (bornes de la plage publiée). Valeurs retenues (D41 à D44) : E01 à 2,5 / 16 req/s, E07 à 24 et 60 / 224 et 560 req/s, seau à 24 / 224 req/s (tiers lent / rapide), tiers lent pour E02 à E06.
 
-Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille de complexité à écrire dans `docs/POC_CANVAS.md` **avant le premier run officiel**.
+Volume, durées, répétitions, hypothèses chiffrées et grille de complexité : figés dans `docs/POC_CANVAS.md` (D76). 132 runs officiels, 3 répétitions par combinaison.
 
 ## Ordre de construction
 
@@ -292,6 +293,7 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 - D : le relay ne lit que `pending` (décision). Une ligne `published` dont le job a disparu de Redis n'est pas reprise : E04 se joue avec et sans AOF (`REDIS_ARGS`).
 - E06 a deux variantes (`E06_FAULT=crash|lost`, D54). Le crash du relay ne produit aucun doublon, même avec `BULL_KEEP_JOBS=0` (C09) ; la réponse perdue du tiers en produit même avec idempotence, car `processed_messages` n'est écrit qu'après un envoi réussi.
 - `infra/run.sh` supprime le volume Redis avant chaque run (I33) : sinon Redis recharge au redémarrage (E04) les données d'un run précédent.
+- Métriques : les jauges qui lisent PostgreSQL ou Redis sont calculées à la collecte ; une source injoignable garde la dernière valeur et incrémente `poc_metrics_collect_errors_total`. Ne pas instrumenter `src/mail/client.ts` lui-même (A doit rester sans trace, D78) : utiliser `sendMailObserved` dans les workers.
 - `FAULT_RELAY_CRASH_AFTER_ADD=1` (test seulement, hors `config.ts`) : le relay s'arrête net après les `add()` du premier lot, avant le COMMIT. Sert à E06.
 - Idempotence : la vérification `processed_messages` précède l'envoi. Deux jobs du même message traités en parallèle peuvent encore passer tous les deux : au moins une fois.
 - Formule du backoff BullMQ 6 vérifiée dans `node_modules` : `2^(attemptsMade - 1) × delay`, identique à `backoffDelayMs` (B).
@@ -300,5 +302,5 @@ Volume, durées, répétitions : à calibrer. Hypothèses chiffrées et grille d
 
 - Valeurs du relay (intervalle, lot) et de la rétention (`BULL_KEEP_JOBS`) : le principe est tranché.
 - Valeurs de la politique de retry (le principe est tranché : voir `docs/DECISIONS_DE_CONCEPTION.md`, D05).
-- Gel du protocole en cours (D55 à D71) : périmètre E01 à E07, 3 répétitions, graine variable, marges D63, seuils métier D67, H3 et H6 reformulées, grille de complexité D70 ; disjoncteur et contraintes de schéma hors POC (D71). Restent la session 3 (E07), puis l'écriture de `POC_CANVAS.md`.
+- Gel du protocole en cours (D55 à D71) : périmètre E01 à E07, 3 répétitions, graine variable, marges D63, seuils métier D67, H3 et H6 reformulées, grille de complexité D70 ; disjoncteur et contraintes de schéma hors POC (D71). Calibrage terminé et protocole figé dans `POC_CANVAS.md` (D76). Restent le script de la campagne officielle et son analyse (p95 réuni, règle D63, grille), puis la campagne et l'ADR.
 - Branche suivante : E08 (journée de lancement, H9) et l'idempotence (variantes `jobId`, rejeu manuel, clé côté tiers, E04 renforcé).

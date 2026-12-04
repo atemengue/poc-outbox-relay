@@ -15,8 +15,9 @@
 import { Worker, type Job } from 'bullmq';
 import { config } from '../config.js';
 import { closeDb, pool, withTransaction } from '../db.js';
-import { sendMail } from '../mail/client.js';
-import { createWorkerConnection, MAIL_QUEUE, type MailJobData } from '../queue.js';
+import { initMetrics, initSendMetrics, sendMailObserved, startMetricsServer } from '../metrics.js';
+import { registerQueueGauges } from '../metrics-sources.js';
+import { createWorkerConnection, MAIL_QUEUE, openMailQueue, type MailJobData } from '../queue.js';
 
 const isD = () => config.deliveryMode === 'outbox_relay_bullmq';
 
@@ -39,7 +40,7 @@ async function markSent(messageId: string): Promise<void> {
 
 async function processJob(job: Job<MailJobData>): Promise<void> {
   if (!isD()) {
-    await sendMail(job.data);
+    await sendMailObserved(job.data);
     return;
   }
   if (config.idempotency && (await alreadyProcessed(job.data.messageId))) {
@@ -47,7 +48,7 @@ async function processJob(job: Job<MailJobData>): Promise<void> {
     await markSent(job.data.messageId);
     return;
   }
-  await sendMail(job.data);
+  await sendMailObserved(job.data);
   await markSent(job.data.messageId);
 }
 
@@ -62,6 +63,14 @@ export async function startBullWorker(): Promise<void> {
   if (config.deliveryMode !== 'bullmq' && !isD()) {
     throw new Error(`ROLE=bull-worker ne sert qu'en DELIVERY_MODE=bullmq ou outbox_relay_bullmq (actuel : ${config.deliveryMode})`);
   }
+
+  // Observabilité (D77) : /metrics, et une file « lecture seule » (connexion
+  // producteur : échoue vite si Redis est coupé) pour compter les jobs.
+  initMetrics('bull-worker');
+  initSendMetrics();
+  const metricsQueue = await openMailQueue('bull-worker');
+  registerQueueGauges(metricsQueue.queue);
+  const stopMetrics = startMetricsServer(config.metricsPort, 'bull-worker');
 
   const connection = createWorkerConnection();
   connection.on('error', (err) => console.error('[bull-worker] redis :', err.message));
@@ -94,6 +103,8 @@ export async function startBullWorker(): Promise<void> {
     console.log('[bull-worker] arrêt');
     await worker.close(); // attend la fin des jobs en cours
     await connection.quit().catch(() => {});
+    await stopMetrics();
+    await metricsQueue.close().catch(() => {});
     await closeDb();
     process.exit(0);
   };

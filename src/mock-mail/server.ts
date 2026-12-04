@@ -20,6 +20,7 @@
 
 import { createServer, type Server } from 'node:http';
 import { HttpError, isObject, isUuid, readJson, sendJson } from '../http.js';
+import { collectedGauge, handleMetrics, initMetrics } from '../metrics.js';
 import {
   type Behavior,
   behaviorFromEnv,
@@ -116,11 +117,51 @@ function handleChaos(body: unknown, now: number): { downUntil: string | null } {
   return { downUntil: state.downUntil === 0 ? null : new Date(state.downUntil).toISOString() };
 }
 
+let metricsOn = false;
+/**
+ * Vue du tiers pour les tableaux de bord (D77). Le mock fait partie du banc :
+ * ces jauges suivent ses compteurs, remis à zéro par /admin/reset.
+ */
+function registerMockGauges(): void {
+  if (metricsOn) return;
+  metricsOn = true;
+  initMetrics('mock-mail');
+  collectedGauge({
+    name: 'poc_mock_receptions',
+    help: 'Tiers simulé : réceptions journalisées (doublons compris) et paiements distincts',
+    labelNames: ['kind'] as const,
+    async collect(g) {
+      g.set({ kind: 'total' }, state.receptions.length);
+      g.set({ kind: 'paiements_distincts' }, state.paymentIds.size);
+    },
+  });
+  collectedGauge({
+    name: 'poc_mock_refusals',
+    help: 'Tiers simulé : refus par motif (panne 503, limite 429, 503 aléatoire, réponse perdue)',
+    labelNames: ['reason'] as const,
+    async collect(g) {
+      g.set({ reason: 'panne' }, state.rejected);
+      g.set({ reason: 'limite_429' }, state.rateLimited);
+      g.set({ reason: 'aleatoire_503' }, state.randomFailures);
+      g.set({ reason: 'reponse_perdue' }, state.lostResponses);
+    },
+  });
+  collectedGauge({
+    name: 'poc_mock_down',
+    help: 'Tiers simulé en panne (1) ou non (0)',
+    async collect(g) {
+      g.set(isDown(Date.now()) ? 1 : 0);
+    },
+  });
+}
+
 export function createMockMailServer(initial: Behavior = behaviorFromEnv()): Server {
   baseline = initial;
   applyBehavior(initial, Date.now());
+  registerMockGauges();
   return createServer((req, res) => {
     const route = `${req.method} ${(req.url ?? '/').split('?')[0]}`;
+    if (handleMetrics(req, res)) return;
     const now = Date.now();
 
     (async () => {

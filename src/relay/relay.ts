@@ -23,9 +23,11 @@
 
 import { config } from '../config.js';
 import { closeDb, withTransaction } from '../db.js';
-import { mailJobOptions, openMailQueue, type MailJobData } from '../queue.js';
+import { createProducerConnection, mailJobOptions, openMailQueue, type MailJobData } from '../queue.js';
 import type { Queue } from 'bullmq';
 import { crashIfArmed, registerFault } from '../fault.js';
+import { initMetrics, relayBatchDuration, relayBatches, relayPublished, startMetricsServer } from '../metrics.js';
+import { registerOrphanGauge, registerOutboxGauges } from '../metrics-sources.js';
 
 interface OutboxRow {
   id: string;
@@ -81,6 +83,16 @@ export async function startRelay(): Promise<void> {
 
   registerFault(FAULT, 'FAULT_RELAY_CRASH_AFTER_ADD');
   const handle = await openMailQueue('relay');
+  initMetrics('relay');
+  relayBatches();
+  relayPublished();
+  relayBatchDuration();
+  registerOutboxGauges();
+  // Connexion dédiée aux métriques (producteur : échoue vite si Redis est coupé).
+  const metricsRedis = createProducerConnection();
+  metricsRedis.on('error', () => {});
+  registerOrphanGauge(handle.queue, metricsRedis);
+  const stopMetrics = startMetricsServer(config.metricsPort, 'relay');
 
   let stopping = false;
   process.once('SIGINT', () => (stopping = true));
@@ -89,18 +101,29 @@ export async function startRelay(): Promise<void> {
   console.log(`[relay] démarré (lot ${config.relayBatchSize}, pause ${config.relayPollIntervalMs} ms)`);
 
   while (!stopping) {
+    const end = relayBatchDuration().startTimer();
     try {
       const n = await publishBatch(handle.queue);
-      if (n > 0) console.log(`[relay] ${n} ligne(s) publiée(s)`);
+      if (n > 0) {
+        end();
+        relayBatches().inc({ outcome: 'publie' });
+        relayPublished().inc(n);
+        console.log(`[relay] ${n} ligne(s) publiée(s)`);
+      } else {
+        relayBatches().inc({ outcome: 'vide' });
+      }
       if (n < config.relayBatchSize) await sleep(config.relayPollIntervalMs);
     } catch (err) {
       // Redis ou PostgreSQL indisponible : le lot est annulé, on réessaie.
+      relayBatches().inc({ outcome: 'annule' });
       console.error('[relay] lot annulé :', (err as Error).message);
       await sleep(config.relayPollIntervalMs);
     }
   }
 
   console.log('[relay] arrêt');
+  await stopMetrics();
+  metricsRedis.disconnect();
   await handle.close();
   await closeDb();
 }
