@@ -788,6 +788,17 @@ Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; d
 - **Options.** Instrumenter les envois là où B, C et D les gèrent (workers) ; ou instrumenter le client commun (A gagne un compteur de ses échecs).
 - **Choix.** Les envois sont instrumentés dans les workers seulement (`sendMailObserved`). A n'expose que les métriques génériques (Node, webhooks) : sa faiblesse reste intacte. C expose `poc_queue_add_failures_total`, qui double le message de journal déjà existant.
 
+### D79 : Coût de `/metrics` accepté
+
+- **Contexte.** Mesuré en E01, tiers lent, contre la session 1 (C13) : environ 6 à 7 Mio par processus Node, +9 à +18 % de mémoire selon la config, +1 à 4 points de CPU, latence inchangée.
+- **Options.** Garder tel quel ; retirer les métriques Node par défaut ; les rendre optionnelles (`METRICS_NODE`).
+- **Choix.** Garder tel quel : c'est le coût réel d'une observabilité standard, inclus dans chaque config (D77). Déclaré dans le canvas ; les mémoires du calibrage ne sont plus directement comparables à celles de la campagne.
+
+### D80 : Observabilité rapportée sans verdict
+
+- **Options.** Tableau descriptif des signaux par config, grille inchangée ; 7ᵉ critère dans la grille H8 ; nouvelle hypothèse (« D détecte sa propre perte »).
+- **Choix.** Tableau descriptif dans le canvas (§ 8 bis), repris dans l'ADR. La grille H8 (D70) et son seuil ne changent pas.
+
 ### D76 : Gel du protocole
 
 `docs/POC_CANVAS.md` est écrit le 2026-12-04. Il sera figé (commit) **après l'observabilité** (D77), qui change le code mesuré, et avant le premier run officiel. Il n'est plus modifié pendant la campagne ; un écart découvert en cours de route devient un constat et est discuté dans l'ADR.
@@ -833,6 +844,7 @@ Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; d
 | I34 | Validité d'un run (D73) : plus grand trou entre deux relevés de `backlog.jsonl`, de `load_start` à la fin. Une source injoignable (PostgreSQL en pause, Redis coupé) donne `null` sans trou ; seul l'arrêt du banc lui-même (veille, VM suspendue) crée un trou. Testé : processus du banc figés 12 s (`pkill -STOP`), run marqué INVALIDE (trou de 12,4 s) | Sur 157 runs sains, le plus grand trou est de 2,0 s ; les 4 runs de la session 3 touchés par une veille ont des trous de 6 à 564 s | `infra/run.sh`, `infra/campaign-report.mjs`, `infra/phase*.sh` |
 | I35 | Métriques (D77) : `src/metrics.ts` (registre, `/metrics`, compteurs et histogrammes créés **à la première utilisation** pour que chaque processus n'expose que les siens) et `src/metrics-sources.ts` (jauges lues dans PostgreSQL et Redis **au moment de la collecte** : sans Prometheus, elles ne coûtent rien). API et mock : `/metrics` sur leur port ; workers et relay : serveur dédié sur `METRICS_PORT` (défaut 9464). Étiquette `role` sur toutes les séries. Lignes orphelines de D : au plus les 1000 plus anciennes `published`, `EXISTS` de leur clé de job (connexion Redis dédiée), puis relecture du statut. `MailError` porte la nature de l'échec (`http`, `timeout`, `network`) | Comparer ce que chaque config permet de voir ; ne pas payer de requêtes quand personne ne collecte. Testé : D, 12 jobs publiés, Redis tué sans persistance → `poc_outbox_published_without_job` = 12 | `src/metrics*.ts`, workers, relay, API, mock |
 | I36 | Prometheus `v3.1.0` et Grafana `11.5.2` dans Compose, profil `observability` (ports hôtes 9090 et 3001, réglables par `PROMETHEUS_PORT` et `GRAFANA_PORT`). Collecte toutes les 5 s ; cibles découvertes par le DNS de Compose (`dns_sd_configs`), donc les 10 répliques de B×10 aussi. Grafana : accès anonyme en lecture, source de données et **un seul tableau de bord commun** provisionnés depuis `infra/observability/` (« POC Outbox : livraison du courriel », 21 panneaux : alertes de l'exploitant, flux, latences, ressources, vue du tiers). Rétention Prometheus 2 jours | Un tableau commun plutôt qu'un par config : un panneau vide (« pas dans cette config ») montre directement ce qu'une config ne permet pas de voir, A en tête (D78). Testé avec D : 4 cibles `up`, requêtes des panneaux non vides, tableau chargé | `docker-compose.yml`, `infra/observability/` |
+| I37 | `run.sh` arrête Prometheus, Grafana et Adminer au début du run, sauf `KEEP_OBSERVABILITY=1` (démonstration), et les exclut toujours de `stats.jsonl` (comme k6) ; la valeur est notée dans `context.json` | Les outils hors mesures ne doivent ni peser sur la VM pendant un run officiel, ni apparaître dans les ressources. Testé dans les deux cas : 6 conteneurs échantillonnés (api, workers, mock, PostgreSQL, Redis) | `infra/run.sh` |
 | I32 | Script de phase 2 : E02 à E06 joués au **débit nominal d'E01 avec le tiers lent** (2,5 req/s), puisque leurs scénarios d'attributs de qualité précisent « charge nominale » ; le rapport de campagne affiche le niveau de latence, la répétition, la rétention (E06) et les refus 429 | Lecture directe de `TACTIQUES_RESILIENCE.md` ; à remettre en cause pour E04 si la file reste vide au moment du kill (C05) | `infra/phase2.sh`, `infra/campaign-report.mjs` |
 
 ## Constats
@@ -890,6 +902,18 @@ Avec 5 % de réponses perdues : 11 réponses perdues et 11 doublons, avec comme 
 Le 2026-12-03, la session 3 tournait sur batterie : le Mac s'est mis en veille (« Idle Sleep », `pmset -g log`) à six reprises, de 3 s à 11,5 min. Quatre runs sont touchés : B à 224 req/s (r2) a livré 2 639 messages la première minute, 1 085 la deuxième, puis plus rien pendant 8 minutes, d'où 9 241 « non livrés » ; C à 224 req/s (r2) montre 2 doublons et un délai maximal de 75 s, sans doute des timeouts de l'appel au tiers provoqués par la veille. Session arrêtée au run 17 ; à refaire entièrement.
 
 **Sessions précédentes.** Le recoupement du journal `pmset` (27 novembre au 3 décembre) avec les 132 runs de la phase 1 et des sessions 1, 2 et 2b ne montre **aucune** veille pendant une charge ou une attente : leurs résultats restent valables. Garde-fou : D73.
+
+### C13 : Coût de `/metrics` (E01, tiers lent, 2026-12-04)
+
+Un run par config avec `/metrics` (graine 1), comparé aux 3 répétitions de la session 1 :
+
+| | A | B | B×10 | C | D |
+|---|---|---|---|---|---|
+| Mémoire max, calibrage | 43,7 à 43,8 Mio | 66,3 à 68,4 | 269,5 à 271,8 | 83,4 à 87,8 | 120,1 à 125,4 |
+| Mémoire max, avec `/metrics` | 49,9 | 73,4 | 304,3 | 102,0 | 143,2 |
+| CPU, calibrage → avec `/metrics` | 2,3–2,6 → 2,9 % | 2,8–3,1 → 4,1 % | 8,1–9,4 → 13,1 % | 2,4–3,6 → 4,7 % | 4,3–4,7 → 6,0 % |
+
+Environ 6 à 7 Mio par processus Node ; C et D un peu plus (connexion Redis supplémentaire pour compter les jobs et repérer les orphelines). Latence p50 inchangée. Une seule répétition, deux jours après la session 1 : ordre de grandeur, pas une mesure fine. Décision : D79.
 
 ### C03 : Idempotence vérifiée avant l'envoi
 

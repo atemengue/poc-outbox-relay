@@ -23,6 +23,9 @@
 #   MOCK_RATE_LIMIT_PER_S, MOCK_RATE_BURST, MOCK_FAIL_503_P, MOCK_ACCEPT_LOST_P
 # Suivi du retard : BACKLOG_INTERVAL_S (défaut 1) → backlog.jsonl
 # B×N : OUTBOX_WORKERS=N (défaut 1, mode outbox seulement, D38 et D39)
+# Observabilité (D77) : Prometheus, Grafana et Adminer sont arrêtés au début
+#   du run (hors mesures), sauf KEEP_OBSERVABILITY=1 (démonstration : on
+#   regarde le run dans Grafana). Ils ne sont jamais comptés dans stats.jsonl.
 # Validité (D73) : MAX_SAMPLE_GAP_S (défaut 5). Un trou plus long entre deux
 #   relevés du retard (veille du Mac, VM suspendue) marque le run INVALIDE
 #   dans summary.txt et context.json ("validity").
@@ -96,6 +99,10 @@ echo "Run $RUN_ID"
 docker compose rm -sf redis > /dev/null 2>&1
 docker volume rm -f "${COMPOSE_PROJECT_NAME:-$(basename "$PWD")}_redisdata" > /dev/null 2>&1
 docker compose up -d --wait postgres redis > /dev/null 2>&1
+TOOLS="prometheus grafana adminer"
+if [[ ${KEEP_OBSERVABILITY:-0} != 1 ]]; then
+  docker compose --profile observability --profile tools stop $TOOLS > /dev/null 2>&1 || true
+fi
 SCALE=(); [[ $DELIVERY_MODE == outbox ]] && SCALE=(--scale "outbox-worker=$OUTBOX_WORKERS")
 COMPOSE_PROFILES=$DELIVERY_MODE docker compose up -d --wait ${SCALE[@]+"${SCALE[@]}"} > /dev/null 2>&1
 reset_all
@@ -108,7 +115,7 @@ node -e '
   const keys = process.argv[1].split(" ");
   const env = Object.fromEntries(keys.map((k) => [k, process.env[k] ?? null]));
   console.log(JSON.stringify({ ...JSON.parse(process.argv[2]), env }, null, 2));
-' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE E06_FAULT SAMPLE_INTERVAL_S BACKLOG_INTERVAL_S MAX_SAMPLE_GAP_S OUTBOX_WORKERS MOCK_LATENCY_P50_MS MOCK_LATENCY_P99_MS MOCK_SEED MOCK_RATE_LIMIT_PER_S MOCK_RATE_BURST MOCK_FAIL_503_P MOCK_ACCEPT_LOST_P" \
+' "EXPERIMENT DELIVERY_MODE RATE DURATION VUS SETTLE_TIMEOUT_S FAULT_AT_S DOWN_S RESTART_AFTER_S REDIS_FAULT REDIS_ARGS IDEMPOTENCY BULL_KEEP_JOBS BULL_CONCURRENCY RETRY_MAX_ATTEMPTS RETRY_BACKOFF_BASE_MS MAIL_TIMEOUT_MS OUTBOX_POLL_INTERVAL_MS OUTBOX_BATCH_SIZE RELAY_POLL_INTERVAL_MS RELAY_BATCH_SIZE E06_FAULT SAMPLE_INTERVAL_S BACKLOG_INTERVAL_S MAX_SAMPLE_GAP_S KEEP_OBSERVABILITY OUTBOX_WORKERS MOCK_LATENCY_P50_MS MOCK_LATENCY_P99_MS MOCK_SEED MOCK_RATE_LIMIT_PER_S MOCK_RATE_BURST MOCK_FAIL_503_P MOCK_ACCEPT_LOST_P" \
   "$(printf '{"run_id":"%s","repetition":%s,"started_at":"%s","git_commit":"%s","git_dirty":%s,"docker":{"version":"%s","ncpu":%s,"mem_bytes":%s,"os":"%s"},"image":"%s","redis_config":{"appendonly":"%s","save":"%s"},"mock_behavior":%s}' \
     "$RUN_ID" "$REP" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git rev-parse HEAD)" "$git_dirty" \
     "$(docker version --format '{{.Server.Version}}')" "$(docker info --format '{{.NCPU}}')" \
@@ -140,7 +147,9 @@ SAMPLE_INTERVAL_S=${SAMPLE_INTERVAL_S:?}
   set +e
   while :; do
     ts=$(date +%s)
-    docker stats --no-stream --format '{{json .}}' $(docker compose ps -q 2>/dev/null) 2>/dev/null \
+    # Conteneurs mesurés : tout sauf les outils hors mesures (D77) et k6.
+    ids=$(docker compose ps --format '{{.Service}} {{.ID}}' 2>/dev/null | awk '$1 !~ /^(prometheus|grafana|adminer|k6)$/ {print $2}')
+    docker stats --no-stream --format '{{json .}}' $ids 2>/dev/null \
       | sed "s/^{/{\"t\":$ts,/" >> "$RUN/stats.jsonl" || true
     mem=$(docker compose exec -T redis redis-cli INFO memory 2>/dev/null | tr -d '\r' | awk -F: '/^used_memory:/{print $2}')
     keys=$(docker compose exec -T redis redis-cli DBSIZE 2>/dev/null | tr -d '\r')
