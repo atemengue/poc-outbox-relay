@@ -1,0 +1,33 @@
+# Prometheus du POC (D77). Lancé avec le profil Compose « observability » :
+#   COMPOSE_PROFILES=outbox_relay_bullmq,observability docker compose up -d
+# Hors mesures : arrêté pendant les runs officiels.
+#
+# Les cibles sont résolues par le DNS de Compose (dns_sd_configs), ce qui
+# découvre toutes les répliques (B×10 : 10 outbox-worker). Un service absent
+# de la config lancée n'a simplement aucune cible.
+
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+
+scrape_configs:
+  - job_name: api
+    dns_sd_configs:
+      - names: [api]
+        type: A
+        port: 3000
+        refresh_interval: 10s
+
+  - job_name: mock-mail
+    dns_sd_configs:
+      - names: [mock-mail]
+        type: A
+        port: 4000
+        refresh_interval: 10s
+
+  - job_name: workers
+    dns_sd_configs:
+      - names: [outbox-worker, bull-worker, relay]
+        type: A
+        port: 9464
+        refresh_interval: 10s
