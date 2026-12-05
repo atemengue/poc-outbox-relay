@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Tactiques de résilience et scénarios d'attributs de qualité E01 à E07 : `docs/TACTIQUES_RESILIENCE.md`.
 - Calibrage (bilan de la première campagne, recalibrage en trois phases, ce qu'il faut livrer au gel) : `docs/CALIBRAGE.md`.
 - Scénario de motivation (« journée de lancement » : accès au cours, pic, tiers lent qui limite le débit) : `docs/SCENARIO_MOTIVATION.md`.
-- Grille de complexité H8, décompte : `docs/GRILLE_COMPLEXITE.md`.
+- **Résultats de la campagne officielle : `docs/RESULTATS.md`.** Grille de complexité H8, décompte : `docs/GRILLE_COMPLEXITE.md`.
 - **Protocole figé de la campagne officielle (ne plus modifier) : `docs/POC_CANVAS.md`.** Brouillon de travail : `docs/HYPOTHESES_ASSUMPTIONS.md`.
 - Invariants à préserver (dont l'invariant non négociable : aucun paiement commité ne perd son courriel sans trace) : `docs/INVARIANTS.md`.
 - Registre des décisions de conception (avec les options écartées) : `docs/DECISIONS_DE_CONCEPTION.md`. Toute nouvelle décision ou tout nouveau choix d'implémentation y est ajouté.

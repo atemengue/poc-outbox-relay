@@ -932,6 +932,14 @@ Un run par config avec `/metrics` (graine 1), comparé aux 3 répétitions de la
 
 Environ 6 à 7 Mio par processus Node ; C et D un peu plus (connexion Redis supplémentaire pour compter les jobs et repérer les orphelines). Latence p50 inchangée. Une seule répétition, deux jours après la session 1 : ordre de grandeur, pas une mesure fine. Décision : D79.
 
+### C14 : Sous saturation, B×10 abandonne des messages (campagne officielle, E07)
+
+E07 à 560 req/s, tiers rapide, r2 : 1 227 lignes `failed` après 10 échecs (429 en cascade), donc perdues avec trace ; 0 dans les deux autres répétitions, et 0 pour C et D au même débit. L'invariant n'est pas garanti sous saturation durable sans limiteur côté émetteur. Hors du périmètre de H1 (E02 à E06). Voir `RESULTATS.md`, § 4.
+
+### C15 : Le mécanisme réel de la faille H2 (campagne officielle, E04)
+
+Sans persistance, D n'a rien perdu sur 3 répétitions, malgré 12 lignes `published` au relevé précédant le kill : les jobs présents étaient **en cours** (`active`), pas en attente. Un job en cours termine son envoi et marque sa ligne dans PostgreSQL même si Redis est effacé ; seuls les jobs en attente sont perdus. À 24 req/s avec 10 envois simultanés, la file d'attente est presque toujours vide. H2 est réfutée ; la faille reste possible quand des jobs attendent (charge plus forte, tiers lent ou en panne).
+
 ### C03 : Idempotence vérifiée avant l'envoi
 
 La vérification dans `processed_messages` précède l'envoi. Deux jobs du même message traités **en même temps** peuvent encore passer tous les deux : la livraison reste au moins une fois.
