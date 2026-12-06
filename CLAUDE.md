@@ -55,7 +55,7 @@ Contraintes : instance unique, ressources limitées, développeur solo ou petite
 
 Mesurer, selon le mécanisme de livraison : la fiabilité, le temps de récupération, la consommation de ressources (CPU, mémoire, stockage, charge PostgreSQL) et la complexité (critères figés **avant** l'expérience).
 
-Angle : le livrable 1 opposait Outbox et BullMQ. Le professeur juge ce sujet mal formulé, car l'Outbox résout déjà le problème. L'intérêt est la **combinaison** Outbox + BullMQ (config D) : qu'apporte-t-elle, et à quel coût ?
+Angle : opposer Outbox et BullMQ serait mal poser la question, car l'Outbox résout déjà le problème. L'intérêt est la **combinaison** Outbox + BullMQ (config D) : qu'apporte-t-elle, et à quel coût ?
 
 ## Les 4 configurations (`DELIVERY_MODE`)
 

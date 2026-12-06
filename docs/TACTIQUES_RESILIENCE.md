@@ -2,7 +2,7 @@
 
 Le POC compare **des combinaisons de tactiques de résilience** appliquées à un même point fragile : l'envoi du courriel de confirmation après le paiement.
 
-Les tactiques suivent le catalogue des tactiques de disponibilité de Bass, Clements et Kazman (*Software Architecture in Practice*), complété par des patrons de messagerie. Les noms sont à adapter au référentiel du cours si besoin.
+Les tactiques suivent le catalogue des tactiques de disponibilité de Bass, Clements et Kazman (*Software Architecture in Practice*), complété par des patrons de messagerie.
 
 ## 1. Tactiques présentes dans le POC
 
@@ -49,7 +49,7 @@ Les tactiques suivent le catalogue des tactiques de disponibilité de Bass, Clem
 | C | Store-and-forward et retry **après** le commit | **Aucune transaction** entre le paiement et la file |
 | D | Tout ce que fait B, plus le parallélisme BullMQ, le producteur idempotent et le récepteur idempotent | Un composant de plus (Redis), dont la persistance devient critique |
 
-**Lecture.** La tactique décisive contre la perte de messages est la **transaction** : B l'apporte déjà, et C ne l'a pas. D ajoute des tactiques de **performance** (parallélisme) et de **reprise** (idempotence). C'est l'angle du professeur : la question n'est pas « Outbox ou BullMQ », mais « ce que D ajoute à B vaut-il son coût ? ».
+**Lecture.** La tactique décisive contre la perte de messages est la **transaction** : B l'apporte déjà, et C ne l'a pas. D ajoute des tactiques de **performance** (parallélisme) et de **reprise** (idempotence). La question n'est donc pas « Outbox ou BullMQ », mais « ce que D ajoute à B vaut-il son coût ? ».
 
 ## 3. Tactiques absentes
 

@@ -5,7 +5,7 @@
 | **Status** | Accepted — 2026-12-04 |
 | **Décision** | **ADOPT OUTBOX** (avec N workers) — Outbox + Relay + (Jobs qeueus)BullMQ **seulement sous conditions** |
 | **Auteur** | Régis ATEMENGUE |
-| **Preuves** | `results/official_s1..s4_*/` (un dossier par run, non versionnés) ; analyse `results/official_analysis.md` ; code dans `src/delivery/`, `src/worker/`, `src/relay/` ; protocole figé `docs/POC_CANVAS.md` (commit `c6ebad3`) |
+| **Preuves** | Sessions de la campagne officielle `results/official_s1..s4_<date>/` (runs valides, rapport) ; résumés des 132 runs dans `results/<date>_<expérience>_<config>_r<n>/` (voir `results/README.md`) ; analyse `results/official_analysis.md` ; figures `docs/img/` ; protocole figé `docs/POC_CANVAS.md` ; code dans `src/delivery/`, `src/worker/`, `src/relay/` |
 
 Ce document résume le travail effectué pour ce POC : le raisonnement de départ, ce qui a été construit, comment les mesures ont été faites, ce qu'elles montrent, comment elles ont été interprétées, et la décision qui en découle. Chaque chiffre renvoie à `docs/RESULTATS.md`, qui cite les dossiers de runs.
 
@@ -131,7 +131,7 @@ Seul le mécanisme de livraison change (`DELIVERY_MODE`), et le nombre de worker
 
 ## 4. Hypotheses and success measures
 
-Chaque hypothèse précise l'expérience, la mesure et le seuil. **Les hypothèses, les seuils et la règle de comparaison ont été figés avant la campagne officielle (`POC_CANVAS.md`, commit `c6ebad3`).** H3, H6a et H6b ont été reformulées après le calibrage, avant le gel : leur verdict est un constat confirmé, pas une prédiction vérifiée.
+Chaque hypothèse précise l'expérience, la mesure et le seuil. **Les hypothèses, les seuils et la règle de comparaison ont été figés avant la campagne officielle (`POC_CANVAS.md`).** H3, H6a et H6b ont été reformulées après le calibrage, avant le gel : leur verdict est un constat confirmé, pas une prédiction vérifiée.
 
 ### 4.1 Définitions
 
@@ -177,7 +177,7 @@ Elle s'explique par le point de départ du POC. Aucun des mécanismes n'était e
 1. Le problème, l'invariant et les configurations ont été écrits avant le code (`INVARIANTS.md`).
 2. Les configurations ont été construites par étapes, chacune prouvée par un script (`infra/check-step*.sh`). L'étape 3 a d'abord prouvé que le banc **voit** les pertes de A.
 3. Un **calibrage** en trois phases (capacité, variance, débits) a fixé les paramètres et corrigé le banc (§5.6). Ses chiffres ne sont jamais cités comme résultats (`CALIBRAGE.md`).
-4. Le protocole a été **figé** (`POC_CANVAS.md`, commit `c6ebad3`), puis la campagne officielle jouée en 4 sessions et analysée par un script écrit avant de voir les résultats des sessions 2 à 4 (`infra/official-analysis.mjs`).
+4. Le protocole a été **figé** (`POC_CANVAS.md`), puis la campagne officielle jouée en 4 sessions et analysée par un script écrit avant de voir les résultats des sessions 2 à 4 (`infra/official-analysis.mjs`).
 
 ### 5.2 Implémentation
 
@@ -493,7 +493,7 @@ Dans ce cas, D tourne avec Redis persistant (AOF) et une alerte sur les lignes `
 | D64 à D67 | Seuils métier ; p95 sur 3 répétitions réunies ; mémoire et WAL pour H7 |
 | D68 à D72, D74 | Reformulations (H1, H3, H6) ; grille de complexité ; critère de H5 |
 | D73 | Run invalide si trou > 5 s ; `caffeinate` |
-| D76 | Gel du protocole (commit `c6ebad3`) |
+| D76 | Gel du protocole avant la campagne officielle |
 | D81 | Précisions d'application : base de l'écart, Redis compté pour C et D, agrégation de H2, H6, H7 |
 
 Registre complet, avec les options écartées : `DECISIONS_DE_CONCEPTION.md`.
@@ -507,7 +507,7 @@ Registre complet, avec les options écartées : `DECISIONS_DE_CONCEPTION.md`.
 | 3 | E07 à 50 % | 24 | `results/official_s3_20261204-154553/` |
 | 4 | E07 à 125 % | 24 | `results/official_s4_20261204-165339/` |
 
-Chaque dossier de session contient `runs.txt` (les runs valides), `invalid.txt`, `campaign.json` (commit des runs et du canvas) et `report.md`. Les dossiers de runs ne sont pas versionnés (`.gitignore`) ; ils restent sur la machine de mesure.
+Chaque dossier de session contient `runs.txt` (les runs valides), `invalid.txt`, `campaign.json` (commit des runs et du canvas) et `report.md`. Pour chaque run officiel, seuls les fichiers de résumé sont versionnés (`context.json`, `reconcile.json`, `summary.txt`, `events.jsonl`, `k6-summary.json`, `backlog.jsonl`, `stats.jsonl`) ; les données brutes message par message restent sur la machine de mesure (`results/README.md`).
 
 ## Annexe C — Rejouer les mesures
 

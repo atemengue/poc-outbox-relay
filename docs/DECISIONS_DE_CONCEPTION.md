@@ -1,6 +1,6 @@
 # Décisions de conception
 
-Registre des choix faits pendant la construction du POC. Chaque entrée garde les options envisagées, pour pouvoir justifier le choix dans le livrable et dans `docs/ADR.md`.
+Registre des choix faits pendant la construction du POC. Chaque entrée garde les options envisagées, pour pouvoir justifier le choix dans `docs/ADR.md`.
 
 - **Décisions (D…)** : points tranchés par le responsable du projet, souvent issus des « Décisions ouvertes » de `CLAUDE.md`.
 - **Choix d'implémentation (I…)** : choix techniques faits pendant le développement, sans arbitrage explicite. Ils peuvent être remis en question.
@@ -696,7 +696,7 @@ Contexte : on fige `POC_CANVAS.md` avec le banc actuel ; l'idempotence (variante
 ### D64 : Seuils absolus fixés par le contexte métier
 
 - **Options.** Seuils métier tirés du scénario ; comparatif seulement ; mixte.
-- **Choix.** Les seuils « à calibrer » deviennent des seuils **métier**, déduits du scénario (`SCENARIO_MOTIVATION.md`, A1, A4) et non des mesures. Ce sont des choix de l'étudiant, justifiés et assumés comme tels. Valeurs : décision suivante.
+- **Choix.** Les seuils « à calibrer » deviennent des seuils **métier**, déduits du scénario (`SCENARIO_MOTIVATION.md`, A1, A4) et non des mesures. Ce sont des choix du responsable du projet, justifiés et assumés comme tels. Valeurs : décision suivante.
 
 ### D65 : Indicateur de latence du verdict
 
@@ -711,7 +711,7 @@ Contexte : on fige `POC_CANVAS.md` avec le banc actuel ; l'idempotence (variante
 
 ### D67 : Valeurs des seuils métier
 
-Choix de l'étudiant, tirés du scénario (D64), pas des mesures :
+Choix du responsable du projet, tirés du scénario (D64), pas des mesures :
 
 | Mesure | Seuil | Justification |
 |---|---|---|

@@ -1,6 +1,6 @@
 # POC : Outbox + Relay + BullMQ
 
-Preuve de concept (UQAM) sur la livraison d'un courriel de confirmation après un paiement : **qu'apporte la combinaison Outbox + relay + BullMQ par rapport à l'Outbox seule, et à quel coût ?**
+Preuve de concept sur la livraison d'un courriel de confirmation après un paiement : **qu'apporte la combinaison Outbox + relay + BullMQ par rapport à l'Outbox seule, et à quel coût ?**
 
 ## La réponse en bref
 
