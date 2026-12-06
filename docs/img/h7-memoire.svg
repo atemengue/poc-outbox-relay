@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 394" width="760" height="394" role="img" aria-label="À 560 req/s, D tient en 536 Mio, B×10 monte à 1,9 Gio" font-family="Helvetica, Arial, sans-serif">
+<rect width="760" height="394" fill="#ffffff"/>
+<text x="24" y="34" font-size="16" font-weight="600" fill="#1f2328">À 560 req/s, D tient en 536 Mio, B×10 monte à 1,9 Gio</text>
+<text x="24" y="56" font-size="12" fill="#59636e">E07 : mémoire applicative maximale en Mio (Redis compté pour C et D)</text>
+<line x1="76" x2="736" y1="318" y2="318" stroke="#9aa1a9"/>
+<line x1="76" x2="736" y1="139.91304347826087" y2="139.91304347826087" stroke="#59636e" stroke-dasharray="4 4"/>
+<text x="70" y="137.91304347826087" font-size="10.5" text-anchor="end" fill="#59636e">VPS de</text>
+<text x="70" y="150.91304347826087" font-size="10.5" text-anchor="end" fill="#59636e">2 Go</text>
+<rect x="93.5" y="311.15623188405795" width="28" height="6.843768115942055" fill="#cdd2d8"><title>B : 79 Mio</title></rect>
+<text x="107.5" y="305.15623188405795" font-size="10.5" text-anchor="middle" fill="#1f2328">79</text>
+<text x="107.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">B</text>
+<rect x="127.5" y="290.6394202898551" width="28" height="27.36057971014492" fill="#959da7"><title>B×10 : 315 Mio</title></rect>
+<text x="141.5" y="284.6394202898551" font-size="10.5" text-anchor="middle" fill="#1f2328">315</text>
+<text x="141.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">B×10</text>
+<rect x="161.5" y="304.0794202898551" width="28" height="13.92057971014492" fill="#b3b9c1"><title>C : 160 Mio</title></rect>
+<text x="175.5" y="298.0794202898551" font-size="10.5" text-anchor="middle" fill="#1f2328">160</text>
+<text x="175.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">C</text>
+<rect x="195.5" y="301.32753623188404" width="28" height="16.67246376811596" fill="#2563eb"><title>D : 192 Mio</title></rect>
+<text x="209.5" y="295.32753623188404" font-size="10.5" text-anchor="middle" font-weight="600" fill="#1f2328">192</text>
+<text x="209.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">D</text>
+<text x="158.5" y="352" font-size="11.5" text-anchor="middle" fill="#1f2328">24 req/s (tiers lent)</text>
+<rect x="258.5" y="309.41971014492754" width="28" height="8.580289855072465" fill="#cdd2d8"><title>B : 99 Mio</title></rect>
+<text x="272.5" y="303.41971014492754" font-size="10.5" text-anchor="middle" fill="#1f2328">99</text>
+<text x="272.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">B</text>
+<rect x="292.5" y="243.4385507246377" width="28" height="74.56144927536229" fill="#959da7"><title>B×10 : 857 Mio</title></rect>
+<text x="306.5" y="237.4385507246377" font-size="10.5" text-anchor="middle" fill="#1f2328">857</text>
+<text x="306.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">B×10</text>
+<rect x="326.5" y="292.27623188405795" width="28" height="25.72376811594205" fill="#b3b9c1"><title>C : 296 Mio</title></rect>
+<text x="340.5" y="286.27623188405795" font-size="10.5" text-anchor="middle" fill="#1f2328">296</text>
+<text x="340.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">C</text>
+<rect x="360.5" y="287.24028985507243" width="28" height="30.759710144927567" fill="#2563eb"><title>D : 354 Mio</title></rect>
+<text x="374.5" y="281.24028985507243" font-size="10.5" text-anchor="middle" font-weight="600" fill="#1f2328">354</text>
+<text x="374.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">D</text>
+<text x="323.5" y="352" font-size="11.5" text-anchor="middle" fill="#1f2328">60 req/s (tiers lent)</text>
+<rect x="423.5" y="300.63072463768117" width="28" height="17.36927536231883" fill="#cdd2d8"><title>B : 200 Mio</title></rect>
+<text x="437.5" y="294.63072463768117" font-size="10.5" text-anchor="middle" fill="#1f2328">200</text>
+<text x="437.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">B</text>
+<rect x="457.5" y="258.7744927536232" width="28" height="59.22550724637682" fill="#959da7"><title>B×10 : 681 Mio</title></rect>
+<text x="471.5" y="252.77449275362318" font-size="10.5" text-anchor="middle" fill="#1f2328">681</text>
+<text x="471.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">B×10</text>
+<rect x="491.5" y="284.14579710144926" width="28" height="33.85420289855074" fill="#b3b9c1"><title>C : 389 Mio</title></rect>
+<text x="505.5" y="278.14579710144926" font-size="10.5" text-anchor="middle" fill="#1f2328">389</text>
+<text x="505.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">C</text>
+<rect x="525.5" y="283.6544927536232" width="28" height="34.345507246376826" fill="#2563eb"><title>D : 395 Mio</title></rect>
+<text x="539.5" y="277.6544927536232" font-size="10.5" text-anchor="middle" font-weight="600" fill="#1f2328">395</text>
+<text x="539.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">D</text>
+<text x="488.5" y="352" font-size="11.5" text-anchor="middle" fill="#1f2328">224 req/s (tiers rapide)</text>
+<rect x="588.5" y="299.95130434782607" width="28" height="18.048695652173933" fill="#cdd2d8"><title>B : 208 Mio</title></rect>
+<text x="602.5" y="293.95130434782607" font-size="10.5" text-anchor="middle" fill="#1f2328">208</text>
+<text x="602.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">B</text>
+<rect x="622.5" y="151.13913043478257" width="28" height="166.86086956521743" fill="#959da7"><title>B×10 : 1 919 Mio</title></rect>
+<text x="636.5" y="166.13913043478257" font-size="10.5" text-anchor="middle" fill="#1f2328">1 919</text>
+<text x="636.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">B×10</text>
+<rect x="656.5" y="274.2228985507246" width="28" height="43.77710144927539" fill="#b3b9c1"><title>C : 503 Mio</title></rect>
+<text x="670.5" y="268.2228985507246" font-size="10.5" text-anchor="middle" fill="#1f2328">503</text>
+<text x="670.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">C</text>
+<rect x="690.5" y="271.4153623188406" width="28" height="46.58463768115939" fill="#2563eb"><title>D : 536 Mio</title></rect>
+<text x="704.5" y="265.4153623188406" font-size="10.5" text-anchor="middle" font-weight="600" fill="#1f2328">536</text>
+<text x="704.5" y="333" font-size="10.5" text-anchor="middle" fill="#59636e">D</text>
+<text x="653.5" y="352" font-size="11.5" text-anchor="middle" fill="#1f2328">560 req/s (tiers rapide)</text>
+<text x="24" y="380" font-size="10.5" fill="#59636e">Source : campagne officielle du 2026-12-04, moyenne des 3 répétitions (docs/RESULTATS.md).</text>
+</svg>

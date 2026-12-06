@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" width="760" height="340" role="img" aria-label="L’outbox met le courriel dans la transaction du paiement" font-family="Helvetica, Arial, sans-serif">
+<rect width="760" height="340" fill="#ffffff"/>
+<defs><marker id="ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9aa1a9"/></marker><marker id="bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#d1242f"/></marker></defs>
+<text x="24" y="34" font-size="16" font-weight="600" fill="#1f2328">L’outbox met le courriel dans la transaction du paiement</text>
+<text x="24" y="80" font-size="13" font-weight="600" fill="#1f2328">Sans outbox : deux écritures séparées (dual write)</text>
+<rect x="40" y="102" width="128" height="44" rx="8" fill="#ffffff" stroke="#9aa1a9" stroke-width="1.25"/><text x="104" y="128" font-size="12.5" text-anchor="middle" fill="#1f2328">API (webhook)</text>
+<rect x="216" y="102" width="160" height="44" rx="8" fill="#ffffff" stroke="#9aa1a9" stroke-width="1.25"/><text x="296" y="120.5" font-size="12.5" text-anchor="middle" fill="#1f2328">1. PostgreSQL</text><text x="296" y="135.5" font-size="12.5" text-anchor="middle" fill="#1f2328">COMMIT paiement</text>
+<rect x="600" y="102" width="128" height="44" rx="8" fill="#ffffff" stroke="#9aa1a9" stroke-width="1.25"/><text x="664" y="120.5" font-size="12.5" text-anchor="middle" fill="#1f2328">2. Fournisseur</text><text x="664" y="135.5" font-size="12.5" text-anchor="middle" fill="#1f2328">de courriel</text>
+<path d="M168 124H216" fill="none" stroke="#9aa1a9" stroke-width="1.25" marker-end="url(#ok)"/>
+<path d="M376 124H600" fill="none" stroke="#d1242f" stroke-width="2" marker-end="url(#bad)"/>
+<g stroke="#d1242f" stroke-width="2.5"><line x1="480" y1="116" x2="496" y2="132"/><line x1="480" y1="132" x2="496" y2="116"/></g>
+<text x="488" y="108" font-size="11.5" text-anchor="middle" fill="#59636e">crash ou panne ici</text>
+<text x="488" y="158" font-size="11.5" text-anchor="middle" fill="#59636e">paiement enregistré, courriel jamais parti</text>
+<text x="24" y="212" font-size="13" font-weight="600" fill="#1f2328">Avec outbox : une seule transaction</text>
+<rect x="40" y="234" width="128" height="44" rx="8" fill="#ffffff" stroke="#9aa1a9" stroke-width="1.25"/><text x="104" y="260" font-size="12.5" text-anchor="middle" fill="#1f2328">API (webhook)</text>
+<rect x="216" y="234" width="160" height="44" rx="8" fill="#e8effd" stroke="#2563eb" stroke-width="2"/><text x="296" y="252.5" font-size="12.5" text-anchor="middle" font-weight="600" fill="#1f2328">COMMIT paiement</text><text x="296" y="267.5" font-size="12.5" text-anchor="middle" font-weight="600" fill="#1f2328">+ ligne outbox</text>
+<rect x="416" y="234" width="144" height="44" rx="8" fill="#ffffff" stroke="#9aa1a9" stroke-width="1.25"/><text x="488" y="252.5" font-size="12.5" text-anchor="middle" fill="#1f2328">worker</text><text x="488" y="267.5" font-size="12.5" text-anchor="middle" fill="#1f2328">lit les pending</text>
+<rect x="600" y="234" width="128" height="44" rx="8" fill="#ffffff" stroke="#9aa1a9" stroke-width="1.25"/><text x="664" y="252.5" font-size="12.5" text-anchor="middle" fill="#1f2328">Fournisseur</text><text x="664" y="267.5" font-size="12.5" text-anchor="middle" fill="#1f2328">de courriel</text>
+<path d="M168 256H216" fill="none" stroke="#9aa1a9" stroke-width="1.25" marker-end="url(#ok)"/>
+<path d="M376 256H416" fill="none" stroke="#9aa1a9" stroke-width="1.25" marker-end="url(#ok)"/>
+<path d="M560 256H600" fill="none" stroke="#9aa1a9" stroke-width="1.25" marker-end="url(#ok)"/>
+<path d="M664 278V304H488V280" fill="none" stroke="#9aa1a9" stroke-width="1.25" marker-end="url(#ok)"/>
+<text x="576" y="322" font-size="11.5" text-anchor="middle" fill="#59636e">échec : la ligne reste pending, nouvelle tentative avec backoff</text>
+</svg>
