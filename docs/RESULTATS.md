@@ -42,7 +42,9 @@ H3, H6a et H6b ont été reformulées après le calibrage : leur verdict est un 
 | E05, relay arrêté 10 s | – | – | – | – | 0 / 0 / 0 |
 | E06, 4 variantes | – | – | – | – | 0 partout |
 
-Tous les runs d'E02 à E06 sont rattrapés. Les pertes de C en E04 sont les `queue.add()` refusés pendant la coupure (C10) : l'AOF ne les évite pas.
+Tous les runs d'E02 à E06 sont rattrapés. Les pertes de C en E04 sont les `queue.add()` refusés pendant la coupure (C10) : ces messages n'ont jamais atteint Redis, donc l'AOF ne les évite pas.
+
+**AOF** (*Append Only File*) : mode de persistance de Redis qui ajoute chaque écriture à un journal sur disque, écrit toutes les secondes, et le rejoue au redémarrage (perte d'au plus environ une seconde d'écritures). Sans persistance (réglage par défaut du POC, D24), un redémarrage de Redis efface la file. E04 se joue dans les deux modes.
 
 ### H2 : faille de D sans persistance (E04)
 

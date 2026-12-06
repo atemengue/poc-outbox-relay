@@ -1,9 +1,9 @@
-# ADR-001 — Livraison du courriel de confirmation : Outbox seule ou Outbox + Relay + BullMQ
+# ADR-001 — Transactional Outbox vs Outbox + Relay + Job Queue (BullMQ) for Payment Confirmation Emails
 
 | | |
 |---|---|
 | **Status** | Accepted — 2026-12-04 |
-| **Décision** | **ADOPT OUTBOX** (avec N workers) — Outbox + Relay + (Jobs qeueus)BullMQ **seulement sous conditions** |
+| **Décision** | **ADOPT OUTBOX** (avec N workers) — Outbox + Relay + file de jobs (BullMQ) **seulement sous conditions** |
 | **Auteur** | Régis ATEMENGUE |
 | **Preuves** | Sessions de la campagne officielle `results/official_s1..s4_<date>/` (runs valides, rapport) ; résumés des 132 runs dans `results/<date>_<expérience>_<config>_r<n>/` (voir `results/README.md`) ; analyse `results/official_analysis.md` ; figures `docs/img/` ; protocole figé `docs/POC_CANVAS.md` ; code dans `src/delivery/`, `src/worker/`, `src/relay/` |
 
@@ -111,6 +111,8 @@ L'API commite le paiement, puis ajoute un job BullMQ dans Redis (`queue.add`). U
 ### Option D — Outbox + Relay + BullMQ (implémentée : `src/relay/relay.ts`, `src/worker/bull-worker.ts`)
 
 Comme B côté API. Un relay lit les lignes `pending`, les publie dans BullMQ (`jobId` = id de la ligne), puis les marque `published`. Un worker BullMQ (10 envois simultanés) envoie et marque `sent`, avec une idempotence par `processed_messages`.
+
+**Persistance de Redis (AOF).** Redis garde ses données en mémoire ; sans persistance, un redémarrage efface la file. L'**AOF** (*Append Only File*) est le mode de persistance où Redis ajoute chaque écriture à un journal sur disque, écrit toutes les secondes (`appendfsync everysec`), puis le rejoue au redémarrage : on perd au plus environ une seconde d'écritures. En D, c'est ce qui protège les jobs en attente : sans AOF, une ligne `published` dont le job disparaît avec Redis n'est jamais reprise, puisque le relay ne lit que les `pending` (faille H2). Le POC tourne sans persistance par défaut et mesure E04 dans les deux modes (`REDIS_ARGS="--appendonly yes"`, ou `./poc run E04 --config D --aof`). Coût : une écriture sur disque par seconde, un fichier à compacter, un redémarrage plus lent, et un réglage d'exploitation de plus (grille H8).
 
 ### Ce qui est identique entre les options
 
@@ -283,7 +285,7 @@ Les figures sont générées depuis les runs officiels par `node infra/adr-figur
 
 E05 (relay arrêté 10 s) : 0 perte, rattrapage en 0,9 à 1,0 s.
 
-**Lecture.** Les pertes de C sont les `queue.add()` refusés pendant la coupure : l'AOF ne les évite pas. D ne perd rien, même sans persistance : les jobs présents au kill étaient **en cours** de traitement ; un job en cours termine son envoi et marque sa ligne dans PostgreSQL même si Redis est effacé. Seuls les jobs **en attente** seraient perdus, et à 24 req/s avec 10 envois simultanés il n'y en a presque jamais. La faille reste réelle : elle a été reproduite en calibrage et lors du test de l'observabilité, quand des jobs attendaient.
+**Lecture.** Les pertes de C sont les `queue.add()` refusés pendant la coupure : ces messages n'ont jamais atteint Redis, donc l'AOF ne peut pas les sauver. D ne perd rien, même sans persistance : les jobs présents au kill étaient **en cours** de traitement ; un job en cours termine son envoi et marque sa ligne dans PostgreSQL même si Redis est effacé. Seuls les jobs **en attente** seraient perdus, et à 24 req/s avec 10 envois simultanés il n'y en a presque jamais. La faille reste réelle : elle a été reproduite en calibrage et lors du test de l'observabilité, quand des jobs attendaient.
 
 ### 6.3 E06 — Crash du relay, réponses perdues (H3)
 
@@ -415,7 +417,7 @@ Chaque worker outbox est un processus Node.js complet ; dix workers coûtent dix
 | | Outbox, B×N (retenu) | Outbox + Relay + BullMQ, D (sous conditions) |
 |---|---|---|
 | **Ce qu'on gagne** | Un seul composant avec état (PostgreSQL, déjà sauvegardé) ; pas de Redis à persister ni à surveiller ; code et paramètres réduits ; latence nominale plus basse avec plusieurs workers ; même fiabilité que D | Même débit que B×10 avec beaucoup moins de mémoire à forte charge ; aucun message abandonné sous saturation dans la campagne ; fonctions de file disponibles (priorités, planification), non mesurées |
-| **Ce qu'on paie** | Chaque worker coûte un processus ; la mémoire grimpe avec N et sous saturation ; abandon possible de messages si le fournisseur sature durablement (C14), sans limiteur côté émetteur | Redis à rendre persistant et à surveiller (lignes orphelines) ; une écriture de plus par message ; un processus de plus ; plus de paramètres ; une idempotence dont le bénéfice n'a pas été démontré |
+| **Ce qu'on paie** | Chaque worker coûte un processus ; la mémoire grimpe avec N et sous saturation ; abandon possible de messages si le fournisseur sature durablement (C14), sans limiteur côté émetteur | Redis à rendre persistant (AOF : écriture disque chaque seconde, fichier à compacter, redémarrage plus lent) et à surveiller (lignes orphelines) ; une écriture de plus par message ; un processus de plus ; plus de paramètres ; une idempotence dont le bénéfice n'a pas été démontré |
 
 ---
 
@@ -457,7 +459,7 @@ Chaque worker outbox est un processus Node.js complet ; dix workers coûtent dix
 | Des lignes passent `failed` sous saturation malgré un limiteur côté émetteur | D n'a abandonné aucun message sous saturation | Métrique des lignes `failed` |
 | Un besoin de fonctions de file : priorités, planification, plusieurs consommateurs | Fournies par BullMQ, non mesurées | Besoin fonctionnel |
 
-Dans ce cas, D tourne avec Redis persistant (AOF) et une alerte sur les lignes `published` sans job.
+Dans ce cas, D tourne **obligatoirement avec Redis persistant (AOF, `appendfsync everysec`)** et une alerte sur les lignes `published` sans job. L'absence de perte sans AOF mesurée en E04 ne dispense pas de la persistance : elle tient à une file vide au moment du kill, pas à une protection (C15).
 
 ---
 
