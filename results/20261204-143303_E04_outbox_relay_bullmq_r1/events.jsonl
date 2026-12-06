@@ -1,0 +1,7 @@
+{"t":1796412791.919,"elapsed_s":8,"event":"start","detail":"profil outbox_relay_bullmq"}
+{"t":1796412793.486,"elapsed_s":10,"event":"load_start","detail":"RATE=24 DURATION=60s"}
+{"t":1796412813.851,"elapsed_s":30,"event":"fault_start","detail":"redis kill"}
+{"t":1796412819.144,"elapsed_s":36,"event":"fault_end","detail":"redis redémarré"}
+{"t":1796412854.465,"elapsed_s":71,"event":"load_end","detail":""}
+{"t":1796413080.481,"elapsed_s":297,"event":"settled","detail":""}
+{"t":1796413082.770,"elapsed_s":299,"event":"end","detail":""}

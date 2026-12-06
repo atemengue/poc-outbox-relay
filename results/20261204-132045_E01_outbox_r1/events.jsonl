@@ -1,0 +1,5 @@
+{"t":1796408451.922,"elapsed_s":6,"event":"start","detail":"profil outbox"}
+{"t":1796408453.378,"elapsed_s":8,"event":"load_start","detail":"RATE=2.5 DURATION=60s"}
+{"t":1796408514.017,"elapsed_s":69,"event":"load_end","detail":""}
+{"t":1796408514.310,"elapsed_s":69,"event":"settled","detail":""}
+{"t":1796408516.527,"elapsed_s":71,"event":"end","detail":""}

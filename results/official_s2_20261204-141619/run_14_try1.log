@@ -1,0 +1,22 @@
+Run 20261204-144421_E03_fire_and_forget_r2
+  [8s] start profil fire_and_forget
+  [9s] load_start RATE=2.5 DURATION=60s
+  [29s] fault_armed api : crash après le prochain COMMIT
+  [30s] fault_start api arrêtée (crash entre commit et envoi)
+  [34s] fault_end api redémarrée
+  [70s] load_end 
+  [70s] settled 
+  Validité : oui (plus grand trou entre relevés 1.3 s, limite 5 s)
+  Créés 143 | livrés 142 | perdus 1 | dupliqués 0 (+0) | refus 503 0
+  Outbox : {}
+  Délai p50/p95/p99 : 177/340/430 ms (max 506)
+  PostgreSQL : WAL 0.04 Mio, commits 287, insert 141, update 5, base 11.3 Mio
+  Échantillons : 19 instants × 4 conteneurs, intervalle réel moyen 3.3 s (demandé 1 s)
+  Conteneur        CPU moy/max %    Mém moy/max Mio
+  api                 2.5 /    5.0      33.9 /    50.4
+  mock-mail           1.3 /    4.2      19.1 /    20.7
+  postgres            2.3 /    4.2      70.8 /    71.2
+  redis               0.9 /    1.9       9.8 /    10.1
+  Retard : max 0 message(s), 52 relevés, intervalle réel moyen 1.2 s (demandé 1 s)
+  [73s] end 
+Résultats : results/20261204-144421_E03_fire_and_forget_r2

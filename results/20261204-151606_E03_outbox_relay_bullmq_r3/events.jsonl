@@ -1,0 +1,8 @@
+{"t":1796415373.547,"elapsed_s":7,"event":"start","detail":"profil outbox_relay_bullmq"}
+{"t":1796415374.912,"elapsed_s":8,"event":"load_start","detail":"RATE=2.5 DURATION=60s"}
+{"t":1796415394.997,"elapsed_s":29,"event":"fault_armed","detail":"api : crash après le prochain COMMIT"}
+{"t":1796415395.879,"elapsed_s":29,"event":"fault_start","detail":"api arrêtée (crash entre commit et envoi)"}
+{"t":1796415399.685,"elapsed_s":33,"event":"fault_end","detail":"api redémarrée"}
+{"t":1796415435.721,"elapsed_s":69,"event":"load_end","detail":""}
+{"t":1796415436.254,"elapsed_s":70,"event":"settled","detail":""}
+{"t":1796415438.485,"elapsed_s":72,"event":"end","detail":""}

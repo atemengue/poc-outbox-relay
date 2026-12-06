@@ -1,0 +1,8 @@
+{"t":1796415149.982,"elapsed_s":7,"event":"start","detail":"profil fire_and_forget"}
+{"t":1796415151.220,"elapsed_s":9,"event":"load_start","detail":"RATE=2.5 DURATION=60s"}
+{"t":1796415171.332,"elapsed_s":29,"event":"fault_armed","detail":"api : crash après le prochain COMMIT"}
+{"t":1796415171.965,"elapsed_s":29,"event":"fault_start","detail":"api arrêtée (crash entre commit et envoi)"}
+{"t":1796415175.797,"elapsed_s":33,"event":"fault_end","detail":"api redémarrée"}
+{"t":1796415212.157,"elapsed_s":70,"event":"load_end","detail":""}
+{"t":1796415212.504,"elapsed_s":70,"event":"settled","detail":""}
+{"t":1796415214.846,"elapsed_s":72,"event":"end","detail":""}

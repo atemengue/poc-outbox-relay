@@ -1,0 +1,7 @@
+{"t":1796410334.471,"elapsed_s":8,"event":"start","detail":"profil outbox"}
+{"t":1796410335.979,"elapsed_s":9,"event":"load_start","detail":"RATE=2.5 DURATION=60s"}
+{"t":1796410356.049,"elapsed_s":30,"event":"fault_start","detail":"tiers en panne 10s (503)"}
+{"t":1796410366.174,"elapsed_s":40,"event":"fault_end","detail":"tiers rétabli"}
+{"t":1796410397.016,"elapsed_s":71,"event":"load_end","detail":""}
+{"t":1796410397.362,"elapsed_s":71,"event":"settled","detail":""}
+{"t":1796410399.609,"elapsed_s":73,"event":"end","detail":""}

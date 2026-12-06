@@ -1,0 +1,22 @@
+Run 20261204-133320_E02_outboxx10_r1
+  [8s] start profil outbox
+  [9s] load_start RATE=2.5 DURATION=60s
+  [29s] fault_start tiers en panne 10s (503)
+  [39s] fault_end tiers rétabli
+  [70s] load_end 
+  [71s] settled 
+  Validité : oui (plus grand trou entre relevés 1.5 s, limite 5 s)
+  Créés 151 | livrés 151 | perdus 0 | dupliqués 0 (+0) | refus 503 70
+  Outbox : {"sent":151}
+  Délai p50/p95/p99 : 274/7484/15454 ms (max 15676)
+  PostgreSQL : WAL 0.24 Mio, commits 1482, insert 306, update 236, base 11.0 Mio
+  Échantillons : 19 instants × 5 conteneurs, intervalle réel moyen 3.4 s (demandé 1 s)
+  Conteneur        CPU moy/max %    Mém moy/max Mio
+  api                 2.2 /   10.3      32.2 /    47.0
+  mock-mail           1.6 /    5.3      20.8 /    22.7
+  outbox-worker      10.3 /   33.4     232.9 /   244.9
+  postgres            4.0 /    5.9      89.5 /    90.1
+  redis               1.4 /    4.8       9.7 /     9.9
+  Retard : max 24 message(s), 52 relevés, intervalle réel moyen 1.2 s (demandé 1 s)
+  [73s] end 
+Résultats : results/20261204-133320_E02_outboxx10_r1

@@ -1,0 +1,22 @@
+Run 20261204-172917_E07_bullmq_r1
+  [9s] start profil bullmq
+  [10s] load_start RATE=560 DURATION=60s
+  [72s] load_end 
+  [271s] settled 
+Exception ignored while flushing sys.stdout:
+BrokenPipeError: [Errno 32] Broken pipe
+  Validité : oui (plus grand trou entre relevés 1.7 s, limite 5 s)
+  Créés 33601 | livrés 33601 | perdus 0 | dupliqués 0 (+0) | refus 503 0
+  Outbox : {}
+  Délai p50/p95/p99 : 31156/127168/127586 ms (max 255107)
+  PostgreSQL : WAL 8.79 Mio, commits 34708, insert 33601, update 10, base 16.6 Mio
+  Échantillons : 80 instants × 5 conteneurs, intervalle réel moyen 3.3 s (demandé 1 s)
+  Conteneur        CPU moy/max %    Mém moy/max Mio
+  api                 5.4 /   54.5      63.4 /   159.1
+  bull-worker        22.7 /  117.9     181.6 /   262.9
+  mock-mail           5.1 /   24.1      42.2 /    56.3
+  postgres            5.4 /   37.1      76.7 /    88.6
+  redis              10.2 /   48.1      58.2 /    85.1
+  Retard : max 19948 message(s), 205 relevés, intervalle réel moyen 1.3 s (demandé 1 s)
+  [273s] end 
+Résultats : results/20261204-172917_E07_bullmq_r1

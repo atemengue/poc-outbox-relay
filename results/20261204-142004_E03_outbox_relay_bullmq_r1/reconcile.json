@@ -1,0 +1,1 @@
+{"created":143,"delivered":143,"lost":0,"duplicatedPayments":0,"extraReceptions":0,"unknownReceptions":0,"mockRejected":0,"outbox":{"sent":143},"latencyMs":{"p50":464,"p95":734,"p99":831,"max":856},"lostPaymentIds":[]}

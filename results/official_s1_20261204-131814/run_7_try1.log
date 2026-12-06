@@ -1,0 +1,20 @@
+Run 20261204-132550_E01_bullmq_r1
+  [10s] start profil bullmq
+  [12s] load_start RATE=2.5 DURATION=60s
+  [73s] load_end 
+  [73s] settled 
+  Validité : oui (plus grand trou entre relevés 1.4 s, limite 5 s)
+  Créés 150 | livrés 150 | perdus 0 | dupliqués 0 (+0) | refus 503 0
+  Outbox : {}
+  Délai p50/p95/p99 : 191/355/489 ms (max 541)
+  PostgreSQL : WAL 0.03 Mio, commits 286, insert 148, update 0, base 10.9 Mio
+  Échantillons : 19 instants × 5 conteneurs, intervalle réel moyen 3.3 s (demandé 1 s)
+  Conteneur        CPU moy/max %    Mém moy/max Mio
+  api                 2.0 /    8.5      32.9 /    49.3
+  bull-worker         2.3 /    6.5      35.4 /    50.2
+  mock-mail           1.4 /    3.5      19.0 /    20.9
+  postgres            2.1 /    4.7      70.8 /    71.1
+  redis               2.1 /    3.2      11.2 /    11.4
+  Retard : max 1 message(s), 49 relevés, intervalle réel moyen 1.3 s (demandé 1 s)
+  [76s] end 
+Résultats : results/20261204-132550_E01_bullmq_r1

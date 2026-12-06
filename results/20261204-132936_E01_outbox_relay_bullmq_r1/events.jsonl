@@ -1,0 +1,5 @@
+{"t":1796408984.418,"elapsed_s":8,"event":"start","detail":"profil outbox_relay_bullmq"}
+{"t":1796408985.749,"elapsed_s":9,"event":"load_start","detail":"RATE=16 DURATION=60s"}
+{"t":1796409046.651,"elapsed_s":70,"event":"load_end","detail":""}
+{"t":1796409047.156,"elapsed_s":71,"event":"settled","detail":""}
+{"t":1796409049.450,"elapsed_s":73,"event":"end","detail":""}

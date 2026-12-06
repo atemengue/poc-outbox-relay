@@ -1,0 +1,24 @@
+Run 20261204-141100_E02_outboxx10_r3
+  [8s] start profil outbox
+  [10s] load_start RATE=2.5 DURATION=60s
+  [30s] fault_start tiers en panne 10s (503)
+  [40s] fault_end tiers rétabli
+  [71s] load_end 
+  [71s] settled 
+Exception ignored while flushing sys.stdout:
+BrokenPipeError: [Errno 32] Broken pipe
+  Validité : oui (plus grand trou entre relevés 1.2 s, limite 5 s)
+  Créés 151 | livrés 151 | perdus 0 | dupliqués 0 (+0) | refus 503 75
+  Outbox : {"sent":151}
+  Délai p50/p95/p99 : 287/15220/15771 ms (max 15865)
+  PostgreSQL : WAL 0.31 Mio, commits 1486, insert 306, update 241, base 11.3 Mio
+  Échantillons : 19 instants × 5 conteneurs, intervalle réel moyen 3.4 s (demandé 1 s)
+  Conteneur        CPU moy/max %    Mém moy/max Mio
+  api                 1.7 /    5.6      32.5 /    48.6
+  mock-mail           1.4 /    2.8      20.6 /    22.3
+  outbox-worker      10.3 /   33.7     228.6 /   241.1
+  postgres            4.0 /    6.3      89.3 /    90.5
+  redis               0.9 /    2.0       9.7 /     9.9
+  Retard : max 27 message(s), 53 relevés, intervalle réel moyen 1.2 s (demandé 1 s)
+  [73s] end 
+Résultats : results/20261204-141100_E02_outboxx10_r3

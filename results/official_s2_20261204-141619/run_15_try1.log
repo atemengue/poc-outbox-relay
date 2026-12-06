@@ -1,0 +1,23 @@
+Run 20261204-144535_E03_outbox_r2
+  [6s] start profil outbox
+  [8s] load_start RATE=2.5 DURATION=60s
+  [28s] fault_armed api : crash après le prochain COMMIT
+  [29s] fault_start api arrêtée (crash entre commit et envoi)
+  [32s] fault_end api redémarrée
+  [69s] load_end 
+  [70s] settled 
+  Validité : oui (plus grand trou entre relevés 2.4 s, limite 5 s)
+  Créés 143 | livrés 143 | perdus 0 | dupliqués 0 (+0) | refus 503 0
+  Outbox : {"sent":143}
+  Délai p50/p95/p99 : 818/1410/1700 ms (max 1732)
+  PostgreSQL : WAL 0.26 Mio, commits 361, insert 288, update 158, base 11.5 Mio
+  Échantillons : 19 instants × 5 conteneurs, intervalle réel moyen 3.4 s (demandé 1 s)
+  Conteneur        CPU moy/max %    Mém moy/max Mio
+  api                 5.5 /   51.6      32.9 /    50.9
+  mock-mail           2.5 /    8.5      19.0 /    20.6
+  outbox-worker       5.2 /   39.1      24.7 /    28.0
+  postgres            3.6 /   13.1      73.0 /    74.9
+  redis               1.3 /    5.8       9.8 /    10.2
+  Retard : max 6 message(s), 52 relevés, intervalle réel moyen 1.2 s (demandé 1 s)
+  [72s] end 
+Résultats : results/20261204-144535_E03_outbox_r2

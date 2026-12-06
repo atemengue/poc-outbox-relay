@@ -1,0 +1,7 @@
+{"t":1796410411.445,"elapsed_s":8,"event":"start","detail":"profil bullmq"}
+{"t":1796410412.838,"elapsed_s":9,"event":"load_start","detail":"RATE=2.5 DURATION=60s"}
+{"t":1796410432.908,"elapsed_s":29,"event":"fault_start","detail":"tiers en panne 10s (503)"}
+{"t":1796410443.021,"elapsed_s":40,"event":"fault_end","detail":"tiers rétabli"}
+{"t":1796410473.645,"elapsed_s":70,"event":"load_end","detail":""}
+{"t":1796410474.134,"elapsed_s":71,"event":"settled","detail":""}
+{"t":1796410476.351,"elapsed_s":73,"event":"end","detail":""}

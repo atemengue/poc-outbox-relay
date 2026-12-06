@@ -1,0 +1,7 @@
+{"t":1796414776.004,"elapsed_s":8,"event":"start","detail":"profil outbox_relay_bullmq"}
+{"t":1796414777.286,"elapsed_s":9,"event":"load_start","detail":"RATE=2.5 DURATION=60s"}
+{"t":1796414797.814,"elapsed_s":29,"event":"fault_start","detail":"relay arrêté"}
+{"t":1796414808.570,"elapsed_s":40,"event":"fault_end","detail":"relay redémarré"}
+{"t":1796414837.914,"elapsed_s":69,"event":"load_end","detail":""}
+{"t":1796414839.171,"elapsed_s":71,"event":"settled","detail":""}
+{"t":1796414841.421,"elapsed_s":73,"event":"end","detail":""}

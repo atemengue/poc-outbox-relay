@@ -1,0 +1,22 @@
+Run 20261204-151721_E04_bullmq_r3
+  [8s] start profil bullmq
+  [10s] load_start RATE=24 DURATION=60s
+  [30s] fault_start redis kill
+  [35s] fault_end redis redémarré
+  [70s] load_end 
+  [71s] settled 
+  Validité : oui (plus grand trou entre relevés 3.4 s, limite 5 s)
+  Créés 1441 | livrés 1272 | perdus 169 | dupliqués 0 (+0) | refus 503 0
+  Outbox : {}
+  Délai p50/p95/p99 : 186/441/761 ms (max 2045)
+  PostgreSQL : WAL 0.37 Mio, commits 1583, insert 1421, update 5, base 11.8 Mio
+  Échantillons : 19 instants × 5 conteneurs, intervalle réel moyen 3.4 s (demandé 1 s)
+  Conteneur        CPU moy/max %    Mém moy/max Mio
+  api                10.8 /   44.7      43.0 /    49.6
+  bull-worker        11.7 /   28.2      62.3 /    95.2
+  mock-mail           4.2 /   13.8      22.0 /    23.1
+  postgres            6.3 /   29.8      75.4 /    84.3
+  redis               6.3 /   33.7      10.7 /    11.7
+  Retard : max 16 message(s), 45 relevés, intervalle réel moyen 1.4 s (demandé 1 s)
+  [75s] end 
+Résultats : results/20261204-151721_E04_bullmq_r3

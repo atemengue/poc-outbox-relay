@@ -1,0 +1,5 @@
+{"t":1796428360.594,"elapsed_s":7,"event":"start","detail":"profil outbox"}
+{"t":1796428362.075,"elapsed_s":9,"event":"load_start","detail":"RATE=560 DURATION=60s"}
+{"t":1796428422.851,"elapsed_s":69,"event":"load_end","detail":""}
+{"t":1796429022.821,"elapsed_s":669,"event":"settle_timeout","detail":"5621 message(s) encore en cours"}
+{"t":1796429025.460,"elapsed_s":672,"event":"end","detail":""}

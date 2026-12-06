@@ -1,0 +1,7 @@
+{"t":1796410185.328,"elapsed_s":7,"event":"start","detail":"profil fire_and_forget"}
+{"t":1796410186.527,"elapsed_s":8,"event":"load_start","detail":"RATE=2.5 DURATION=60s"}
+{"t":1796410206.602,"elapsed_s":28,"event":"fault_start","detail":"tiers en panne 10s (503)"}
+{"t":1796410216.718,"elapsed_s":38,"event":"fault_end","detail":"tiers rétabli"}
+{"t":1796410247.398,"elapsed_s":69,"event":"load_end","detail":""}
+{"t":1796410247.694,"elapsed_s":69,"event":"settled","detail":""}
+{"t":1796410249.943,"elapsed_s":71,"event":"end","detail":""}

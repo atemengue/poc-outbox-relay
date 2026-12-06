@@ -1,0 +1,23 @@
+Run 20261204-151451_E03_bullmq_r3
+  [8s] start profil bullmq
+  [9s] load_start RATE=2.5 DURATION=60s
+  [29s] fault_armed api : crash après le prochain COMMIT
+  [30s] fault_start api arrêtée (crash entre commit et envoi)
+  [34s] fault_end api redémarrée
+  [70s] load_end 
+  [71s] settled 
+  Validité : oui (plus grand trou entre relevés 1.3 s, limite 5 s)
+  Créés 142 | livrés 141 | perdus 1 | dupliqués 0 (+0) | refus 503 0
+  Outbox : {}
+  Délai p50/p95/p99 : 165/369/523 ms (max 585)
+  PostgreSQL : WAL 0.06 Mio, commits 282, insert 141, update 5, base 11.5 Mio
+  Échantillons : 19 instants × 5 conteneurs, intervalle réel moyen 3.3 s (demandé 1 s)
+  Conteneur        CPU moy/max %    Mém moy/max Mio
+  api                 2.8 /   11.3      32.3 /    49.1
+  bull-worker         3.0 /   14.9      36.2 /    48.4
+  mock-mail           1.5 /    6.8      20.4 /    22.3
+  postgres            1.8 /    3.9      70.4 /    71.0
+  redis               1.7 /    3.0      11.3 /    11.5
+  Retard : max 1 message(s), 49 relevés, intervalle réel moyen 1.3 s (demandé 1 s)
+  [73s] end 
+Résultats : results/20261204-151451_E03_bullmq_r3

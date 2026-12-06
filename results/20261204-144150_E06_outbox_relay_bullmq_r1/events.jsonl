@@ -1,0 +1,8 @@
+{"t":1796413318.164,"elapsed_s":8,"event":"start","detail":"profil outbox_relay_bullmq"}
+{"t":1796413319.438,"elapsed_s":9,"event":"load_start","detail":"RATE=2.5 DURATION=60s"}
+{"t":1796413339.574,"elapsed_s":29,"event":"fault_armed","detail":"relay : crash après le prochain lot de add()"}
+{"t":1796413340.306,"elapsed_s":30,"event":"fault_start","detail":"relay arrêté (crash entre add et marquage)"}
+{"t":1796413344.101,"elapsed_s":34,"event":"fault_end","detail":"relay redémarré"}
+{"t":1796413380.287,"elapsed_s":70,"event":"load_end","detail":""}
+{"t":1796413381.497,"elapsed_s":71,"event":"settled","detail":""}
+{"t":1796413383.739,"elapsed_s":73,"event":"end","detail":""}

@@ -1,0 +1,21 @@
+Run 20261204-132822_E01_outbox_relay_bullmq_r1
+  [7s] start profil outbox_relay_bullmq
+  [9s] load_start RATE=2.5 DURATION=60s
+  [69s] load_end 
+  [70s] settled 
+  Validité : oui (plus grand trou entre relevés 1.3 s, limite 5 s)
+  Créés 151 | livrés 151 | perdus 0 | dupliqués 0 (+0) | refus 503 0
+  Outbox : {"sent":151}
+  Délai p50/p95/p99 : 467/751/779 ms (max 818)
+  PostgreSQL : WAL 0.34 Mio, commits 723, insert 454, update 316, base 11.0 Mio
+  Échantillons : 19 instants × 6 conteneurs, intervalle réel moyen 3.3 s (demandé 1 s)
+  Conteneur        CPU moy/max %    Mém moy/max Mio
+  api                 1.7 /    4.2      31.7 /    48.8
+  bull-worker         2.4 /    7.2      36.9 /    48.7
+  mock-mail           1.3 /    3.0      20.6 /    22.5
+  postgres            2.8 /    4.3      75.9 /    76.4
+  redis               1.9 /    3.3      11.3 /    11.8
+  relay               1.3 /    8.9      30.7 /    47.5
+  Retard : max 2 message(s), 49 relevés, intervalle réel moyen 1.3 s (demandé 1 s)
+  [72s] end 
+Résultats : results/20261204-132822_E01_outbox_relay_bullmq_r1

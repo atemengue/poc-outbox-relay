@@ -2,4 +2,10 @@ node_modules/
 .env
 results/*
 !results/.gitkeep
+# Campagne officielle (preuves de l'ADR) : sessions, analyse et README.
+# Les fichiers de résumé de chaque run officiel sont ajoutés de force
+# (git add -f, voir results/README.md) ; les données brutes restent locales.
+!results/README.md
+!results/official_analysis.md
+!results/official_s*/
 dist

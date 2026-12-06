@@ -1,0 +1,13 @@
+Validité : oui (plus grand trou entre relevés 1.8 s, limite 5 s)
+Créés 3601 | livrés 3601 | perdus 0 | dupliqués 0 (+0) | refus 503 0
+Outbox : {}
+Délai p50/p95/p99 : 31286/127328/127530 ms (max 255460)
+PostgreSQL : WAL 0.97 Mio, commits 4734, insert 3601, update 10, base 12.8 Mio
+Échantillons : 81 instants × 5 conteneurs, intervalle réel moyen 3.3 s (demandé 1 s)
+Conteneur        CPU moy/max %    Mém moy/max Mio
+api                 2.4 /   27.8      60.6 /    64.2
+bull-worker         8.0 /   39.7     126.4 /   214.4
+mock-mail           2.2 /    9.7      24.7 /    29.7
+postgres            3.7 /    9.3      73.6 /    83.3
+redis               4.1 /    8.0      19.1 /    22.6
+Retard : max 2137 message(s), 212 relevés, intervalle réel moyen 1.3 s (demandé 1 s)

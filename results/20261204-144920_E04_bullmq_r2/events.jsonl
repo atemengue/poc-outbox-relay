@@ -1,0 +1,7 @@
+{"t":1796413767.891,"elapsed_s":7,"event":"start","detail":"profil bullmq"}
+{"t":1796413769.121,"elapsed_s":9,"event":"load_start","detail":"RATE=24 DURATION=60s"}
+{"t":1796413789.444,"elapsed_s":29,"event":"fault_start","detail":"redis kill"}
+{"t":1796413794.694,"elapsed_s":34,"event":"fault_end","detail":"redis redémarré"}
+{"t":1796413829.773,"elapsed_s":69,"event":"load_end","detail":""}
+{"t":1796413830.274,"elapsed_s":70,"event":"settled","detail":""}
+{"t":1796413832.503,"elapsed_s":72,"event":"end","detail":""}

@@ -1,0 +1,5 @@
+{"t":1796408304.076,"elapsed_s":8,"event":"start","detail":"profil fire_and_forget"}
+{"t":1796408305.546,"elapsed_s":9,"event":"load_start","detail":"RATE=2.5 DURATION=60s"}
+{"t":1796408366.405,"elapsed_s":70,"event":"load_end","detail":""}
+{"t":1796408366.723,"elapsed_s":70,"event":"settled","detail":""}
+{"t":1796408369.046,"elapsed_s":73,"event":"end","detail":""}

@@ -1,0 +1,8 @@
+{"t":1796413542.889,"elapsed_s":6,"event":"start","detail":"profil outbox"}
+{"t":1796413544.241,"elapsed_s":8,"event":"load_start","detail":"RATE=2.5 DURATION=60s"}
+{"t":1796413564.371,"elapsed_s":28,"event":"fault_armed","detail":"api : crash après le prochain COMMIT"}
+{"t":1796413565.055,"elapsed_s":29,"event":"fault_start","detail":"api arrêtée (crash entre commit et envoi)"}
+{"t":1796413568.870,"elapsed_s":32,"event":"fault_end","detail":"api redémarrée"}
+{"t":1796413605.040,"elapsed_s":69,"event":"load_end","detail":""}
+{"t":1796413606.048,"elapsed_s":70,"event":"settled","detail":""}
+{"t":1796413608.565,"elapsed_s":72,"event":"end","detail":""}

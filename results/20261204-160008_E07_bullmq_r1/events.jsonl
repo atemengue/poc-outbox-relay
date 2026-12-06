@@ -1,0 +1,5 @@
+{"t":1796418015.100,"elapsed_s":7,"event":"start","detail":"profil bullmq"}
+{"t":1796418016.354,"elapsed_s":8,"event":"load_start","detail":"RATE=224 DURATION=60s"}
+{"t":1796418077.339,"elapsed_s":69,"event":"load_end","detail":""}
+{"t":1796418078.384,"elapsed_s":70,"event":"settled","detail":""}
+{"t":1796418081.058,"elapsed_s":73,"event":"end","detail":""}

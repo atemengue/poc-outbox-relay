@@ -1,0 +1,21 @@
+Run 20261204-140831_E02_fire_and_forget_r3
+  [7s] start profil fire_and_forget
+  [9s] load_start RATE=2.5 DURATION=60s
+  [29s] fault_start tiers en panne 10s (503)
+  [39s] fault_end tiers rétabli
+  [70s] load_end 
+  [70s] settled 
+  Validité : oui (plus grand trou entre relevés 1.2 s, limite 5 s)
+  Créés 151 | livrés 126 | perdus 25 | dupliqués 0 (+0) | refus 503 25
+  Outbox : {}
+  Délai p50/p95/p99 : 167/365/521 ms (max 584)
+  PostgreSQL : WAL 0.04 Mio, commits 298, insert 151, update 5, base 11.2 Mio
+  Échantillons : 19 instants × 4 conteneurs, intervalle réel moyen 3.4 s (demandé 1 s)
+  Conteneur        CPU moy/max %    Mém moy/max Mio
+  api                 2.7 /   13.1      33.6 /    48.4
+  mock-mail           1.5 /    3.7      20.6 /    22.6
+  postgres            2.4 /    4.0      71.3 /    71.8
+  redis               1.0 /    2.0       9.8 /     9.9
+  Retard : max 0 message(s), 53 relevés, intervalle réel moyen 1.2 s (demandé 1 s)
+  [73s] end 
+Résultats : results/20261204-140831_E02_fire_and_forget_r3

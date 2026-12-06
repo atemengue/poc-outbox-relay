@@ -1,0 +1,20 @@
+Run 20261204-171925_E07_outboxx10_r1
+  [9s] start profil outbox
+  [12s] load_start RATE=560 DURATION=60s
+  [73s] load_end 
+  [293s] settled 
+  Validité : oui (plus grand trou entre relevés 3.5 s, limite 5 s)
+  Créés 33602 | livrés 33602 | perdus 0 | dupliqués 0 (+0) | refus 503 0
+  Outbox : {"sent":33602}
+  Délai p50/p95/p99 : 33079/130004/257947 ms (max 258511)
+  PostgreSQL : WAL 119.30 Mio, commits 55695, insert 67216, update 172398, base 44.7 Mio
+  Échantillons : 84 instants × 5 conteneurs, intervalle réel moyen 3.3 s (demandé 1 s)
+  Conteneur        CPU moy/max %    Mém moy/max Mio
+  api                 6.5 /   62.2      59.1 /   123.1
+  mock-mail           6.4 /   25.6      41.4 /    56.6
+  outbox-worker      58.2 /  264.4     931.2 /  1815.3
+  postgres           21.7 /   88.1      96.5 /   110.0
+  redis               1.3 /   10.4       9.7 /    10.0
+  Retard : max 20077 message(s), 234 relevés, intervalle réel moyen 1.2 s (demandé 1 s)
+  [299s] end 
+Résultats : results/20261204-171925_E07_outboxx10_r1

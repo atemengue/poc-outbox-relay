@@ -1,0 +1,8 @@
+{"t":1796413618.196,"elapsed_s":8,"event":"start","detail":"profil bullmq"}
+{"t":1796413619.461,"elapsed_s":9,"event":"load_start","detail":"RATE=2.5 DURATION=60s"}
+{"t":1796413639.635,"elapsed_s":29,"event":"fault_armed","detail":"api : crash après le prochain COMMIT"}
+{"t":1796413640.305,"elapsed_s":30,"event":"fault_start","detail":"api arrêtée (crash entre commit et envoi)"}
+{"t":1796413644.072,"elapsed_s":34,"event":"fault_end","detail":"api redémarrée"}
+{"t":1796413680.218,"elapsed_s":70,"event":"load_end","detail":""}
+{"t":1796413680.763,"elapsed_s":70,"event":"settled","detail":""}
+{"t":1796413682.983,"elapsed_s":73,"event":"end","detail":""}
