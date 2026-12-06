@@ -78,6 +78,7 @@ Imports relatifs avec l'extension `.js` (`import { db } from './db.js'`), exigé
 
 ## Commandes
 
+- `./poc help` : **ligne de commande du POC** (D84). `./poc up A|B|Bx10|C|D [--obs]`, `status`, `check`, `tiers lent|rapide`, `chaos <s>`, `fault stop|start|kill <service>`, `pay --n N`, `reconcile`, `reset`, `load`, `logs`, `down`. Elle pilote Compose et le mock ; les mesures officielles restent dans `infra/`.
 - `npm start` : `tsx src/main.ts` (le rôle est choisi par `ROLE`, voir « Lancer »)
 - `npm run typecheck` : `tsc --noEmit`, seule vérification automatique
 - `npm run build` : `tsc -p tsconfig.build.json`, compile `src/` en `dist/` (fait dans le Dockerfile ; `dist/` est ignoré par git)

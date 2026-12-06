@@ -48,6 +48,20 @@ Pour aller plus loin :
 
 `CLAUDE.md` contient les consignes de travail de l'agent de développement ; il décrit aussi les commandes en détail.
 
+## La ligne de commande `./poc`
+
+```bash
+./poc up D --obs        # démarrer une configuration (A, B, Bx10, C ou D), avec Grafana
+./poc check             # santé des services et trois courriels témoins livrés
+./poc tiers lent        # fournisseur lent (p50 170 ms, limite 24/s)
+./poc chaos 10          # fournisseur en panne 10 s
+./poc pay --n 20        # envoyer 20 paiements
+./poc reconcile         # pertes, doublons, délais
+./poc down              # tout arrêter
+```
+
+`./poc help` liste toutes les commandes. La CLI pilote Docker Compose et le mock ; les mesures officielles passent par les scripts ci-dessous.
+
 ## Lancer le banc
 
 Prérequis : Docker (Docker Desktop sur macOS), Node.js 24, `npm`. La charge (k6) tourne dans un conteneur.
