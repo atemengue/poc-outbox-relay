@@ -165,6 +165,41 @@ const arrow = (d, bad) => `<path d="${d}" fill="none" stroke="${bad ? CRIT : AXI
   write('options.svg', svg(492, body.join('\n'), 'Seules B et D écrivent le courriel dans la transaction du paiement'));
 }
 
+// Arbre des options : un webhook, une branche par config, le sort d'un échec d'envoi.
+{
+  const col = [104, 288, 472, 656], yHook = 74, yApi = 140, bus1 = 186, yCfg = 230, yOut = 330, bus2 = 396, yTiers = 446, W = 164;
+  const line = (d, marker = true) => `<path d="${d}" fill="none" stroke="${AXIS}" stroke-width="1.25"${marker ? ' marker-end="url(#ok)"' : ''}/>`;
+  const label = (x, y, s, anchor) => text(x, y, s, { size: 11.5, fill: QUIET, anchor });
+  const body = [
+    `<defs>${marker('ok', AXIS)}</defs>`,
+    text(24, 34, 'Seules B et D gardent le message en base tant qu’il n’est pas livré', { size: 16, bold: true }),
+    box(380, yHook, 200, ['Webhook de paiement reçu']),
+    box(380, yApi, 260, ['API : transaction PostgreSQL', '(paiement commité)']),
+    line(`M380 ${yHook + 22}V${yApi - 22}`),
+    line(`M380 ${yApi + 22}V${bus1}`, false), line(`M${col[0]} ${bus1}H${col[3]}`, false),
+    ...col.map((c) => line(`M${c} ${bus1}V${yCfg - 22}`)),
+    box(col[0], yCfg, W, ['A · Appel direct', '(fire-and-forget)']),
+    box(col[1], yCfg, W, ['B · Outbox', '(B×N : N workers)'], 'tx'),
+    box(col[2], yCfg, W, ['C · File de jobs', 'seule (BullMQ)']),
+    box(col[3], yCfg, W, ['D · Outbox + relay', '+ file de jobs (BullMQ)'], 'tx'),
+    ...col.map((c) => line(`M${c} ${yCfg + 22}V${yOut - 22}`)),
+    ...col.map((c) => label(c + 8, (yCfg + yOut) / 2 + 4, 'échec')),
+    box(col[0], yOut, W, ['Perdu', 'sans trace'], 'bad'),
+    box(col[1], yOut, W, ['Retry par polling', '(ligne gardée en base)']),
+    box(col[2], yOut, W, ['Retry par backoff', '(job gardé dans Redis)']),
+    box(col[3], yOut, W, ['Retry par backoff', '(ligne gardée en base)']),
+    // A : en cas de succès, l'appel direct atteint le fournisseur.
+    line(`M${col[0] + W / 2} ${yCfg}H196V${bus2}`, false),
+    ...col.slice(1).map((c) => line(`M${c} ${yOut + 22}V${bus2}`, false)),
+    line(`M196 ${bus2}H${col[3]}`, false), line(`M380 ${bus2}V${yTiers - 22}`),
+    label(204, bus2 + 16, 'succès (A)', 'start'),
+    box(380, yTiers, 240, ['Fournisseur de courriel']),
+    `<rect x="24" y="494" width="16" height="12" rx="3" fill="#e8effd" stroke="${ACCENT}" stroke-width="2"/>`, text(48, 504, 'Écrit dans la transaction du paiement', { size: 11.5 }),
+    `<rect x="306" y="494" width="16" height="12" rx="3" fill="#fbe9ea" stroke="${CRIT}" stroke-width="2"/>`, text(330, 504, 'Courriel perdu (A : échec d\u2019envoi ; C : Redis coupé au queue.add)', { size: 11.5 }),
+  ];
+  write('options-echec.svg', svg(524, body.join('\n'), 'Seules B et D gardent le message en base tant qu’il n’est pas livré'));
+}
+
 {
   const x = [104, 296, 488, 664], yA = 124, yB = 256;
   const body = [

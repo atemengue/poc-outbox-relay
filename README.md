@@ -13,6 +13,8 @@ Campagne officielle du 2026-12-04 : 132 runs, protocole figé avant les mesures.
 
 ## Les configurations comparées
 
+![Comportement de chaque configuration en cas d'échec d'envoi](docs/img/options-echec.svg)
+
 | Config | `DELIVERY_MODE` | Fonctionnement | Résultat |
 |---|---|---|---|
 | A | `fire_and_forget` | Appel direct au tiers après le COMMIT, erreur avalée | Perd tout pendant une panne du tiers |

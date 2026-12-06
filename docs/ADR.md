@@ -94,6 +94,10 @@ Si le courriel se perd, l'accès est bien ouvert, mais le client n'en sait rien 
 
 ![Les quatre options comparées](img/options.svg)
 
+Le premier schéma montre la chaîne de composants de chaque option ; le second, ce que devient le courriel quand l'envoi échoue. B et D gardent la ligne outbox en base jusqu'à la livraison ; C garde le job dans Redis, mais perd le courriel si Redis est coupé au moment du `queue.add` ; A le perd sans trace.
+
+![Comportement de chaque option en cas d'échec d'envoi](img/options-echec.svg)
+
 ### Option A — Appel direct après le commit (implémentée : `src/delivery/fire-and-forget.ts`)
 
 L'API commite le paiement, puis appelle le tiers. Aucune nouvelle tentative ; l'erreur est avalée. Point de comparaison, faible par construction.
