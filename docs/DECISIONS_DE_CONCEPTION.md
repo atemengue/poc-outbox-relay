@@ -814,6 +814,11 @@ Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; d
 - **Critère 6 (réglages d'exploitation).** Options : B 2, C 3, D 4 (dont « rejouer les failed ») ; ou sans cette action commune (B 1, C 2, D 3). **Choix** : la première.
 - Décompte complet : `docs/GRILLE_COMPLEXITE.md`. H8 confirmée (6 sur 6) ; le verdict ne dépend pas de ces deux choix.
 
+### D83 : Recommandation de l'ADR
+
+- **Options.** B par défaut et D sous conditions ; B seule ; D. Format : MADR (options comparées) ou Nygard (court). Améliorations : dans l'ADR comme conséquences, ou en travaux futurs seulement.
+- **Choix.** **B par défaut**, avec un petit nombre de workers réglé sur le débit visé ; **D seulement sous conditions observables** (mémoire des workers B au-delà du budget à haut débit, lignes `failed` sous saturation malgré un limiteur, besoin de fonctions de file), avec Redis persistant et une alerte sur les orphelines. Format MADR. Les améliorations (limiteur côté émetteur, jitter, alertes, rejeu des `failed`, disjoncteur, clé d'idempotence côté tiers) figurent dans l'ADR comme conséquences, marquées non mesurées. Voir `docs/ADR.md`.
+
 ### D76 : Gel du protocole
 
 `docs/POC_CANVAS.md` est écrit le 2026-12-04. Il est figé (commit) le 2026-12-04, **après l'observabilité** (D77 à D80) et avant le premier run officiel, avec le lanceur `infra/campaign.sh` (I38) ; les suppositions A1 à A9 sont validées à ce moment. Il n'est plus modifié pendant la campagne ; un écart découvert en cours de route devient un constat et est discuté dans l'ADR.

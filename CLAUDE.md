@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Tactiques de résilience et scénarios d'attributs de qualité E01 à E07 : `docs/TACTIQUES_RESILIENCE.md`.
 - Calibrage (bilan de la première campagne, recalibrage en trois phases, ce qu'il faut livrer au gel) : `docs/CALIBRAGE.md`.
 - Scénario de motivation (« journée de lancement » : accès au cours, pic, tiers lent qui limite le débit) : `docs/SCENARIO_MOTIVATION.md`.
-- **Résultats de la campagne officielle : `docs/RESULTATS.md`.** Grille de complexité H8, décompte : `docs/GRILLE_COMPLEXITE.md`.
+- **Décision d'architecture : `docs/ADR.md`** (B par défaut, D sous conditions, D83). **Résultats de la campagne officielle : `docs/RESULTATS.md`.** Grille de complexité H8, décompte : `docs/GRILLE_COMPLEXITE.md`.
 - **Protocole figé de la campagne officielle (ne plus modifier) : `docs/POC_CANVAS.md`.** Brouillon de travail : `docs/HYPOTHESES_ASSUMPTIONS.md`.
 - Invariants à préserver (dont l'invariant non négociable : aucun paiement commité ne perd son courriel sans trace) : `docs/INVARIANTS.md`.
 - Registre des décisions de conception (avec les options écartées) : `docs/DECISIONS_DE_CONCEPTION.md`. Toute nouvelle décision ou tout nouveau choix d'implémentation y est ajouté.
@@ -306,5 +306,5 @@ Volume, durées, répétitions, hypothèses chiffrées et grille de complexité 
 
 - Valeurs du relay (intervalle, lot) et de la rétention (`BULL_KEEP_JOBS`) : le principe est tranché.
 - Valeurs de la politique de retry (le principe est tranché : voir `docs/DECISIONS_DE_CONCEPTION.md`, D05).
-- Gel du protocole en cours (D55 à D71) : périmètre E01 à E07, 3 répétitions, graine variable, marges D63, seuils métier D67, H3 et H6 reformulées, grille de complexité D70 ; disjoncteur et contraintes de schéma hors POC (D71). Calibrage terminé et protocole figé dans `POC_CANVAS.md` (D76). Restent le script de la campagne officielle et son analyse (p95 réuni, règle D63, grille), puis la campagne et l'ADR.
+- Gel du protocole en cours (D55 à D71) : périmètre E01 à E07, 3 répétitions, graine variable, marges D63, seuils métier D67, H3 et H6 reformulées, grille de complexité D70 ; disjoncteur et contraintes de schéma hors POC (D71). Calibrage terminé, protocole figé (D76), campagne officielle faite le 2026-12-04 (132 runs valides, `RESULTATS.md`), ADR écrit (`ADR.md`, D83). Étape 8 terminée.
 - Branche suivante : E08 (journée de lancement, H9) et l'idempotence (variantes `jobId`, rejeu manuel, clé côté tiers, E04 renforcé).
