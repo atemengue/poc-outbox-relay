@@ -10,10 +10,10 @@ Quand un paiement réussit, le fournisseur de paiement envoie un **webhook**. La
 
 ## 2. Ce que coûte une perte
 
-Le courriel n'est pas une simple politesse : **c'est par lui que le client accède à ce qu'il a payé**. S'il se perd :
+L'accès au cours est ouvert dès que le paiement est commité, avant l'envoi du courriel. Le courriel n'ouvre donc pas l'accès : **c'est par lui que le client apprend que son paiement a réussi et où trouver son cours**. S'il se perd :
 
-- le client a payé et n'a rien reçu ;
-- il ouvre un billet de support, ou demande un remboursement, ou conteste le paiement auprès de sa banque ;
+- l'accès est ouvert, mais le client n'en sait rien : il n'a ni confirmation ni lien vers son cours ;
+- il le retrouvera peut-être en se connectant ; sinon, il ouvre un billet de support, ou demande un remboursement, ou conteste le paiement auprès de sa banque ;
 - l'équipe, sans SRE, ne s'en aperçoit souvent **que par la plainte du client**, puisque l'erreur a été absorbée « sans trace ».
 
 C'est ce qui fonde l'invariant non négociable (`INVARIANTS.md`) : aucun paiement commité ne perd son courriel sans trace.
@@ -22,7 +22,7 @@ C'est ce qui fonde l'invariant non négociable (`INVARIANTS.md`) : aucun paiemen
 
 > *Lundi, 9 h. Un nouveau cours populaire ouvre ses inscriptions, avec une promotion de lancement. Les paiements arrivent **en pic**, bien au-dessus du débit habituel. Le fournisseur de courriel répond **plus lentement** que d'habitude, puis commence à **limiter le débit** (réponses 429, « trop de requêtes »).*
 >
-> *Questions : combien de clients ont payé sans recevoir leur accès ? Combien l'ont reçu deux fois ? Combien de temps a duré le retard ? Et qu'a coûté chaque mécanisme sur le VPS ?*
+> *Questions : combien de clients ont payé sans recevoir leur confirmation ni le lien de leur cours ? Combien l'ont reçu deux fois ? Combien de temps a duré le retard ? Et qu'a coûté chaque mécanisme sur le VPS ?*
 
 Ce récit n'est **pas** fait pour favoriser D. Il crée les conditions où D **pourrait** faire mieux que B (un tiers lent, où le parallélisme compte), et celles où il pourrait faire **pire** (un tiers qui limite le débit, où le parallélisme multiplie les refus). Les deux résultats sont acceptables : le POC réussit s'il tranche (`HYPOTHESES_ASSUMPTIONS.md`, section 1).
 
@@ -30,7 +30,7 @@ Ce récit n'est **pas** fait pour favoriser D. Il crée les conditions où D **p
 
 | Élément du récit | Traduction dans le POC | Hypothèses concernées |
 |---|---|---|
-| Le courriel contient l'accès au cours | Récit seulement : il justifie le coût d'une perte | H1 |
+| Le courriel confirme le paiement et donne le lien du cours | Récit seulement : il justifie le coût d'une perte | H1 |
 | Un fournisseur de courriel réel n'est jamais instantané | **Tiers réaliste comme base de toutes les expériences** : latence par appel, à calibrer (D27) | H4, H5, H6 |
 | Le fournisseur limite le débit | Le mock répond **429** au-delà d'un débit, à calibrer (D27) | H6, H9 |
 | Les paiements arrivent en pic | Charge en **rampe** (k6 `ramping-arrival-rate`) au lieu d'un débit constant | H6, H9 |
