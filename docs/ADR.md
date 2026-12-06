@@ -511,14 +511,66 @@ Chaque dossier de session contient `runs.txt` (les runs valides), `invalid.txt`,
 
 ## Annexe C — Rejouer les mesures
 
+Toutes les commandes passent par la ligne de commande `./poc` (`./poc help`). Elle pilote Docker Compose, le fournisseur simulé et les scripts de mesure de `infra/`, sans les réimplémenter. Prérequis : Docker, Node.js 24, `npm install`, puis `cp .env.example .env`. Le Mac (ou le poste) doit rester sur secteur et sans mise en veille pendant les sessions.
+
+### C.1 Vérifier le banc
+
 ```bash
-npm install && cp .env.example .env
-SESSION=1 DRY_RUN=1 ./infra/campaign.sh      # liste des runs d'une session
-SESSION=1 ./infra/campaign.sh                # sessions 1 à 4 ; refuse un dépôt modifié ou un canvas non commité
-node infra/official-analysis.mjs results/official_s*/runs.txt > analyse.md
+./poc up D --obs        # démarre une configuration (A, B, Bx10, C ou D), avec Prometheus et Grafana
+./poc check             # santé des services et trois courriels témoins livrés de bout en bout
+./poc reset             # efface les courriels témoins avant de mesurer
 ```
 
-Un run isolé : `EXPERIMENT=E02 DELIVERY_MODE=outbox RATE=2.5 DURATION=60s FAULT_AT_S=20 DOWN_S=10 SETTLE_TIMEOUT_S=180 ./infra/run.sh`.
+### C.2 Rejouer la campagne officielle
+
+```bash
+./poc campaign 1 --dry-run   # liste des runs d'une session, sans rien lancer
+./poc campaign 1             # E01, E02 : 45 runs, environ 1 h 15
+./poc campaign 2             # E03 à E06 : 39 runs, environ 1 h 30
+./poc campaign 3             # E07 à 50 % : 24 runs, environ 1 h 05
+./poc campaign 4             # E07 à 125 % : 24 runs, environ 2 h 15
+./poc analyse --out results/official_analysis.md   # verdicts des hypothèses (§6.8)
+./poc figures                # figures de cet ADR (docs/img/)
+```
+
+Chaque session refuse de démarrer si le dépôt contient des modifications, se relance sous `caffeinate` et refait un run invalide deux fois au plus. Les résultats vont dans `results/official_s<N>_<date>/`. La graine du fournisseur étant le numéro de répétition, une nouvelle campagne rejoue les mêmes réglages et la même suite de tirages ; les chiffres varient avec l'ordre d'arrivée des requêtes et le bruit de la machine (I27, C12), dans les marges de la règle de comparaison.
+
+### C.3 Rejouer un run isolé
+
+`./poc run` applique les paramètres du protocole figé (§5.5) à une expérience et une configuration. `--dry-run` affiche la commande `infra/run.sh` équivalente sans la lancer.
+
+| Expérience | Commande | Hypothèse |
+|---|---|---|
+| E01, charge nominale | `./poc run E01 --config D --tiers lent` (ou `--tiers rapide`) | H5 |
+| E02, panne du tiers | `./poc run E02 --config B` | H1, H4 |
+| E03, crash de l'API | `./poc run E03 --config C` | H1 |
+| E04, Redis tué | `./poc run E04 --config D` ; avec persistance : `--aof` | H1, H2 |
+| E05, relay arrêté | `./poc run E05 --config D` | H1 |
+| E06, crash du relay | `./poc run E06 --config D --e06 crash --idempotency off` | H3 |
+| E06, réponses perdues | `./poc run E06 --config D --e06 lost --idempotency on` | H3 |
+| E07, charge élevée | `./poc run E07 --config Bx10 --tiers rapide --rate 560` | H6, H7 |
+
+Options communes : `--rep <n>` (graine du fournisseur), `--obs` (garder Grafana pendant le run). Un run isolé n'entre pas dans la campagne officielle : il sert à vérifier ou à montrer un résultat.
+
+### C.4 Montrer une expérience à la main
+
+Pour une démonstration, sans le protocole : les pannes et le trafic se commandent un par un, et Grafana montre l'effet en direct.
+
+```bash
+./poc up B --obs && ./poc reset
+./poc tiers lent                  # fournisseur lent, limite de 24 req/s
+./poc load --rate 5 --duration 60s &   # charge libre, hors protocole (results/dry-run/)
+./poc chaos 10                    # fournisseur en panne 10 s (E02 à la main)
+./poc fault kill redis            # avec C ou D : Redis tué (E04 à la main)
+./poc fault start redis
+./poc reconcile                   # pertes, doublons, délais
+```
+
+Tableau de bord : http://localhost:3001/d/poc-livraison.
+
+### C.5 Scripts de preuve de la construction
+
+`./poc prove <1|3|4|5|6>` relance le script de preuve d'une étape (`infra/check-stepN.sh`) : la pile (1), la détection des pertes de A (3), puis B, C et D (4 à 6).
 
 ## Annexe D — Documents de travail
 

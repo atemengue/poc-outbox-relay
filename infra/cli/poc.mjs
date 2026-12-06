@@ -5,7 +5,7 @@
 import { parseArgs } from 'node:util';
 import { createInterface } from 'node:readline/promises';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ROOT, CONFIGS, APP_SERVICES, URLS, sh, compose, containers, activeConfig, requireActive, http, sleep,
@@ -206,6 +206,85 @@ async function cmdLoad(_args, opts) {
   say(`\nrésumé k6 : results/dry-run/${id}/k6-summary.json ; pertes et délais : ./poc reconcile`);
 }
 
+// ------------------------------------------------------------------ mesures (relais des scripts de infra/)
+
+// Paramètres du protocole figé (docs/POC_CANVAS.md, § 6) par expérience.
+const TIER_ENV = {
+  lent: { MOCK_LATENCY_P50_MS: '170', MOCK_LATENCY_P99_MS: '450', MOCK_RATE_LIMIT_PER_S: '24' },
+  rapide: { MOCK_LATENCY_P50_MS: '15', MOCK_LATENCY_P99_MS: '100', MOCK_RATE_LIMIT_PER_S: '224' },
+};
+const PROTOCOL = {
+  E01: { rate: { lent: '2.5', rapide: '16' }, configs: ['A', 'B', 'Bx10', 'C', 'D'] },
+  E02: { rate: { lent: '2.5' }, env: { FAULT_AT_S: '20', DOWN_S: '10' }, configs: ['A', 'B', 'Bx10', 'C', 'D'] },
+  E03: { rate: { lent: '2.5' }, env: { FAULT_AT_S: '20', RESTART_AFTER_S: '3' }, configs: ['A', 'B', 'C', 'D'] },
+  E04: { rate: { lent: '24' }, env: { FAULT_AT_S: '20', DOWN_S: '5', REDIS_FAULT: 'kill', SETTLE_TIMEOUT_S: '600' }, configs: ['C', 'D'] },
+  E05: { rate: { lent: '2.5' }, env: { FAULT_AT_S: '20', DOWN_S: '10' }, configs: ['D'] },
+  E06: { rate: { lent: '2.5' }, configs: ['D'] },
+  E07: { rate: {}, env: { SETTLE_TIMEOUT_S: '600' }, configs: ['B', 'Bx10', 'C', 'D'] },
+};
+
+/** Variables d'environnement de infra/run.sh pour un run du protocole. */
+function runEnv(exp, opts) {
+  const p = PROTOCOL[exp], cfg = CONFIGS[opts.config];
+  if (!p || !cfg) throw usage('run');
+  if (!p.configs.includes(opts.config)) throw new Error(`${exp} se joue avec ${p.configs.join(', ')} (protocole figé)`);
+  const tiers = opts.tiers ?? 'lent';
+  if (!TIER_ENV[tiers]) throw new Error('--tiers lent|rapide');
+  const rate = opts.rate ?? p.rate[tiers];
+  if (!rate) throw new Error(`${exp} avec le tiers ${tiers} : préciser --rate (E07 : 24 ou 60 en lent, 224 ou 560 en rapide)`);
+  const rep = opts.rep ?? '1';
+  const env = {
+    EXPERIMENT: exp, DELIVERY_MODE: cfg.mode, OUTBOX_WORKERS: String(cfg.workers), RATE: rate,
+    DURATION: opts.duration ?? '60s', SETTLE_TIMEOUT_S: '180',
+    MOCK_FAIL_503_P: '0', MOCK_ACCEPT_LOST_P: '0', MOCK_SEED: rep, KEEP_OBSERVABILITY: opts.obs ? '1' : '0',
+    ...TIER_ENV[tiers], ...(p.env ?? {}),
+  };
+  if (exp === 'E04' && opts.aof) env.REDIS_ARGS = '--appendonly yes';
+  if (exp === 'E06') {
+    const fault = opts.e06 ?? 'crash';
+    Object.assign(env, { E06_FAULT: fault, IDEMPOTENCY: opts.idempotency ?? 'on' },
+      fault === 'crash' ? { FAULT_AT_S: '20', RESTART_AFTER_S: '3', BULL_KEEP_JOBS: '1000' } : { MOCK_ACCEPT_LOST_P: '0.05' });
+  }
+  if (opts.settle) env.SETTLE_TIMEOUT_S = opts.settle;
+  return { env, rep };
+}
+
+async function cmdRun([exp], opts) {
+  const { env, rep } = runEnv(exp, opts);
+  const line = `${Object.entries(env).map(([k, v]) => `${k}=${/\s/.test(v) ? `'${v}'` : v}`).join(' ')} ./infra/run.sh ${rep}`;
+  if (opts['dry-run']) { say(line); return; }
+  say(`${exp}, config ${opts.config}, répétition ${rep} (paramètres du protocole figé ; vide les tables et Redis)\n${line}\n`);
+  process.exitCode = (await sh('./infra/run.sh', [rep], { env, live: true })).code;
+}
+
+async function cmdCampaign([session], opts) {
+  if (!['1', '2', '3', '4'].includes(session)) throw usage('campaign');
+  process.exitCode = (await sh('./infra/campaign.sh', [], { env: { SESSION: session, ...(opts['dry-run'] ? { DRY_RUN: '1' } : {}) }, live: true })).code;
+}
+
+/** Les runs.txt de la campagne officielle (ou ceux passés en arguments). */
+function officialLists(args) {
+  if (args.length) return args;
+  const lists = readdirSync(join(ROOT, 'results')).filter((d) => /^official_s\d_/.test(d)).sort().map((d) => `results/${d}/runs.txt`);
+  if (!lists.length) throw new Error('aucune session officielle dans results/ (./poc campaign 1 à 4)');
+  return lists;
+}
+
+async function cmdAnalyse(args, opts) {
+  const r = await sh('node', ['infra/official-analysis.mjs', ...officialLists(args)], { live: !opts.out });
+  if (opts.out) { writeFileSync(join(ROOT, opts.out), r.out); say(`analyse écrite dans ${opts.out}`); }
+  process.exitCode = r.code;
+}
+
+async function cmdFigures(args) {
+  process.exitCode = (await sh('node', ['infra/adr-figures.mjs', ...officialLists(args)], { live: true })).code;
+}
+
+async function cmdProve([step, n]) {
+  if (!['1', '3', '4', '5', '6'].includes(step)) throw usage('prove');
+  process.exitCode = (await sh(`./infra/check-step${step}.sh`, n ? [n] : [], { live: true })).code;
+}
+
 // ------------------------------------------------------------------ aide et routage
 
 const COMMANDS = {
@@ -221,6 +300,11 @@ const COMMANDS = {
   fault: { run: cmdFault, usage: `stop|start|kill <${FAULT_SERVICES.join('|')}>`, summary: 'arrêter, redémarrer ou tuer un composant' },
   pay: { run: cmdPay, usage: '[--n 10] [--interval ms]', options: { n: { type: 'string' }, interval: { type: 'string' } }, summary: 'envoyer des webhooks de paiement' },
   reconcile: { run: cmdReconcile, usage: '[--json]', options: { json: { type: 'boolean' } }, summary: 'pertes, doublons et délais (base ↔ mock)' },
+  run: { run: cmdRun, usage: '<E01…E07> --config A|B|Bx10|C|D [--tiers lent|rapide] [--rate r] [--rep n] [--aof] [--e06 crash|lost] [--idempotency on|off] [--duration 60s] [--settle s] [--obs] [--dry-run]', options: { config: { type: 'string' }, tiers: { type: 'string' }, rate: { type: 'string' }, rep: { type: 'string' }, aof: { type: 'boolean' }, e06: { type: 'string' }, idempotency: { type: 'string' }, duration: { type: 'string' }, settle: { type: 'string' }, obs: { type: 'boolean' }, 'dry-run': { type: 'boolean' } }, summary: 'un run complet avec les paramètres du protocole figé (infra/run.sh) ; vide les tables et Redis' },
+  campaign: { run: cmdCampaign, usage: '<1|2|3|4> [--dry-run]', options: { 'dry-run': { type: 'boolean' } }, summary: 'une session de la campagne officielle (infra/campaign.sh) ; exige un dépôt sans modification' },
+  analyse: { run: cmdAnalyse, usage: '[runs.txt…] [--out fichier]', options: { out: { type: 'string' } }, summary: 'verdicts des hypothèses (par défaut : toutes les sessions officielles de results/)' },
+  figures: { run: cmdFigures, usage: '[runs.txt…]', summary: 'régénérer les figures SVG de l\'ADR dans docs/img/' },
+  prove: { run: cmdProve, usage: '<1|3|4|5|6> [N]', summary: 'script de preuve d\'une étape de construction (infra/check-stepN.sh)' },
   load: { run: cmdLoad, usage: '[--rate 5] [--duration 30s] [--run <id>]', options: { rate: { type: 'string' }, duration: { type: 'string' }, run: { type: 'string' } }, summary: 'charge k6 libre, hors protocole (results/dry-run/)' },
 };
 
@@ -232,7 +316,7 @@ function cmdHelp() {
     say(`      ${c.summary}`);
   }
   say(`\nInterfaces : API ${URLS.api} · mock ${URLS.mock} · Grafana ${URLS.grafana} · Prometheus ${URLS.prometheus} · Adminer ${URLS.adminer}`);
-  say('Mesures officielles : infra/run.sh, infra/campaign.sh, infra/official-analysis.mjs (README.md)');
+  say('Rejouer la campagne : ./poc campaign 1 … 4, puis ./poc analyse et ./poc figures (docs/ADR.md, annexe C)');
 }
 
 const [name, ...argv] = process.argv.slice(2);

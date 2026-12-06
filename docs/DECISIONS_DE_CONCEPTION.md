@@ -824,6 +824,7 @@ Options écartées : latence 30 s ou 1 s ; rattrapage 2 × la panne ou 5 min ; d
 - **Contexte.** Le pilotage du banc est éparpillé entre `infra/*.sh`, `infra/*.mjs`, `docker compose` et des appels `curl` au mock.
 - **Options.** Portée de la première version : pilotage, tiers et trafic ; tout d'un coup ; relais des scripts seulement. Noms des configurations : A, B, Bx10, C, D ; noms techniques (`DELIVERY_MODE`) ; les deux. Charge libre (`load`) : oui, rangée à part ; non.
 - **Choix.** Pilotage, tiers et trafic d'abord (`up`, `down`, `status`, `check`, `logs`, `reset`, `tiers`, `chaos`, `fault`, `pay`, `reconcile`, `load`) ; noms A, B, Bx10, C, D, traduits par la CLI ; `load` gardé, résultats dans `results/dry-run/`, jamais cités. Les relais (`run`, `campaign`, `analyse`, `figures`, `prove`) viendront dans une deuxième étape.
+- **Deuxième étape (faite).** Relais `run` (paramètres du protocole figé par expérience, `--dry-run` pour afficher la commande `infra/run.sh`), `campaign`, `analyse`, `figures`, `prove`. Vérifié : les commandes de `run --dry-run` reprennent exactement les paramètres de `campaign.sh` ; `analyse` et `figures` régénèrent à l'identique les fichiers versionnés.
 - **Principe.** La CLI pilote Docker Compose, le mock et les scripts existants ; elle ne réimplémente aucune mesure. Les mesures officielles restent `infra/run.sh`, `infra/campaign.sh` et `infra/official-analysis.mjs`.
 
 ### D76 : Gel du protocole

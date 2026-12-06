@@ -60,7 +60,7 @@ Pour aller plus loin :
 ./poc down              # tout arrêter
 ```
 
-`./poc help` liste toutes les commandes. La CLI pilote Docker Compose et le mock ; les mesures officielles passent par les scripts ci-dessous.
+`./poc help` liste toutes les commandes. Pour rejouer les mesures : `./poc run <E01…E07> --config <X>` (un run avec les paramètres du protocole), `./poc campaign 1…4` (campagne officielle), `./poc analyse` et `./poc figures` ; détail dans l'annexe C de [`docs/ADR.md`](docs/ADR.md).
 
 ## Lancer le banc
 
