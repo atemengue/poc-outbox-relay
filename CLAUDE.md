@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Règles de travail
 
 - Démarche détaillée (définition de « terminé », décisions, protocole de run) : `docs/METHODOLOGIE.md`.
+- Présentation du projet et guide de lecture : `README.md` ; termes et identifiants : `docs/GLOSSAIRE.md`.
 - Tactiques de résilience et scénarios d'attributs de qualité E01 à E07 : `docs/TACTIQUES_RESILIENCE.md`.
 - Calibrage (bilan de la première campagne, recalibrage en trois phases, ce qu'il faut livrer au gel) : `docs/CALIBRAGE.md`.
 - Scénario de motivation (« journée de lancement » : accès au cours, pic, tiers lent qui limite le débit) : `docs/SCENARIO_MOTIVATION.md`.
